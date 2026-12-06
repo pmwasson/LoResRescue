@@ -344,6 +344,12 @@ planned, so the player must not follow the friend out.
   `gameStart`, Esc quits as always; Return before that is ignored.
   `startLevel` clears `endingOn` / `endingWait`, `gameStart`
   `endingPending`.
+  Easter egg (author's): a happy sun in level_title's sky, columns
+  108–118, rows 0–7, which only the ending's pan shows. In play the
+  camera never shows past column 107 (the title scene's pan: 66–105;
+  falling into the hole: up to 107) or left of 119 (the tree stops
+  Nibble at column 11). Keep it that way when changing the title page,
+  `TITLE_CAMERA_X` or the hole.
 - **gameStart** (called by `main`): resets whole-game state (so far
   `warpVisited`, `bossesDefeated`, `endingPending`) and starts level 0. Call it to restart the game.
 
