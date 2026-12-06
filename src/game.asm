@@ -4841,13 +4841,12 @@ done:
 ;     press makes where the player is the respawn point (no dying to get
 ;     across: he has to ride the platform) and hurts the boss: he sinks
 ;     2 rows (bossLower; the final sink goes on from there) and his face
-;     shows the hurt (squinting) copy for a second, or with
-;     BOSS_HURT_FLASH flashes between it and the normal one (bossFace,
-;     BOSS_HURT_SWAPS of BOSS_HURT_TICKS, ~1 s), with a bubble.
+;     shows the hurt (squinting) copy for BOSS_HURT_TICKS (a second),
+;     then the normal one again (bossFace), with a bubble.
 ;   - the last press opens the cage and the way out (medium blue ->
 ;     background). Outro (controls locked throughout, the drips removed
 ;     for good so the way back is easy): the friend lands; after the
-;     flash (ending hurt) the boss sinks back into the ooze (the rise in
+;     hurt second the boss sinks back into the ooze (the rise in
 ;     reverse, from the hurt copy, bubbling); BOSS_OUTRO_DELAY;
 ;     TUNE_TITLE (happy); BOSS_OUTRO_DELAY; the friend hops 3 times and
 ;     runs off to the right; then the controls unlock
@@ -4859,7 +4858,7 @@ BOSS_PHASE_INTRO    = 0         ; bossPhase: rising, intro tune
 BOSS_PHASE_SINK     = 1         ; switch pressed: sinking
 BOSS_PHASE_SONG     = 2         ; sunk: pause, then the title tune
 BOSS_PHASE_CHEER    = 3         ; tune over: pause, the friend cheers, runs
-BOSS_PHASE_HURT     = 4         ; a switch pressed: his face flashing
+BOSS_PHASE_HURT     = 4         ; a switch pressed: his face hurt
 
 BOSS_TIMER          = 1         ; timer for the boss steps (0 is the tune)
 BOSS_FRIEND_TIMER   = 2         ; friend steps
@@ -4887,16 +4886,7 @@ BOSS_FACE_X         = 11        ; where the copies differ (bossFace):
 BOSS_FACE_Y         = 20        ;   columns 11..27, rows 20..27 (whole
 BOSS_FACE_W         = 17        ;   bytes) on screen
 BOSS_FACE_H         = 8
-BOSS_HURT_FLASH     = 0         ; 1: his face flashes hurt/normal on a
-                                ;   press; 0: it stays hurt for a second
-.if BOSS_HURT_FLASH
-BOSS_HURT_SWAPS     = 7         ; face changes per press (odd: ends hurt)
-BOSS_HURT_TICKS     = 8         ;   ticks apart (~1 s in all)
-.else
-BOSS_HURT_SWAPS     = 1         ; hurt only...
-BOSS_HURT_TICKS     = 60        ;   for 1 s
-.endif
-.assert BOSS_HURT_SWAPS & 1, error, "BOSS_HURT_SWAPS must be odd (the last press sinks him hurt)"
+BOSS_HURT_TICKS     = 60        ; his face stays hurt for 1 s after a press
 BOSS_PRESSES        = 3         ; switch presses to beat him
 BOSS_WIDTH          = 27        ; columns 6..32
 .assert BOSS_HURT_SRC_X + BOSS_WIDTH <= LEVEL_WIDTH, error, "hurt copy past column 127"
@@ -5049,9 +5039,7 @@ cheer:
     jsr     bossLightSwitches
     lda     #BOSS_PHASE_HURT    ; ouch: hurt from now on (his face goes
     sta     bossPhase           ;   back to normal with bossFace), 2 rows
-    lda     #BOSS_HURT_SWAPS    ;   lower, bubbling
-    sta     bossHurtSteps
-    lda     #BOSS_HURT_SRC_X
+    lda     #BOSS_HURT_SRC_X    ;   lower, bubbling
     sta     bossSrcX
     jsr     bossLower
     lda     bossPresses
@@ -5128,21 +5116,9 @@ done:
     rts
 .endproc
 
-; BOSS_PHASE_HURT: the next face change; after the last one (hurt) back
-; to normal, or after the last press: sink
+; BOSS_PHASE_HURT over: his face back to normal, or after the last press:
+; sink (still hurt)
 .proc   bossHurtStep
-    dec     bossHurtSteps
-    beq     over
-    lda     bossHurtSteps       ; odd: hurt, even: normal
-    lsr
-    lda     #BOSS_SRC_X
-    bcc     :+
-    lda     #BOSS_HURT_SRC_X
-:
-    jsr     bossFace
-    lda     #BOSS_HURT_TICKS
-    bne     timer               ; always
-over:
     lda     bossPresses
     cmp     #BOSS_PRESSES
     bcs     sink
@@ -5154,7 +5130,6 @@ sink:
     lda     #BOSS_PHASE_SINK    ; beaten: sink (still hurt)
     sta     bossPhase
     lda     #BOSS_RISE_TICKS
-timer:
     ldx     #BOSS_TIMER
     ldy     #0
     jmp     startTimer          ; tail call
@@ -6833,6 +6808,10 @@ notTimer:
     bne     notSwitch
     jmp     pbSwitch            ; tail call
 notSwitch:
+    cmp     #EVT_RESPAWN
+    bne     notRespawn
+    jmp     pbRespawn           ; tail call
+notRespawn:
     cmp     #EVT_TUNE_END
     bne     default
     cpx     #TUNE_BOSS
@@ -7197,6 +7176,30 @@ ignore:
 .endproc
 
 ; PB_ARM_TIMER: too late, the lower switch is armed again
+; Nibble respawned: a dead Nibble loses the upper switch (author's
+; request: dying in the mouth and running straight to the geyser was a
+; cheat). Stops the pattern, shuts the jaw, the lower switch is armed
+; again
+.proc   pbRespawn
+    bit     pbUpperArmed
+    bpl     done
+    lda     #0                  ; stop the timers
+    tay
+    ldx     #PB_ARM_TIMER
+    jsr     startTimer
+    lda     #0
+    tay
+    ldx     #PB_SCRIPT_TIMER
+    jsr     startTimer
+    lda     #PB_PHASE_FIGHT
+    sta     pbPhase
+    lda     #PB_JAW_CLOSED
+    jsr     pbJawTo
+    jmp     pbArmOver           ; tail call
+done:
+    rts
+.endproc
+
 .proc   pbArmOver
     bit     pbUpperArmed
     bpl     done
@@ -8221,7 +8224,6 @@ switchCols:     .byte   0       ; paintSwitch: columns left in the row
 bossRiseStep:   .byte   0       ; boss1: byte rows of him showing
 bossPhase:      .byte   0       ; boss1: BOSS_PHASE_*
 bossPresses:    .byte   0       ; boss1: switch presses so far
-bossHurtSteps:  .byte   0       ; boss1: face changes left
 bossSrcX:       .byte   0       ; boss1: the copy he rises/sinks from
 ybDistLo:       .byte   0       ; yellowBossEvents: the boulder's distance
 ybDistHi:       .byte   0       ;   (left column, lap 2 = +128; 8.8 with a

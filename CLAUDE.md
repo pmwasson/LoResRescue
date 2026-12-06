@@ -566,7 +566,10 @@ planned, so the player must not follow the friend out.
   upper switch stays armed `PB_ARM_TICKS` 270 (4.5 s, ~2 geyser cycles,
   the same every round; author's choice), then it goes gray and the lower
   one is armed again (`SND_CLUNK`); the lower one is ignored while the
-  upper is armed. Upper pressed = a hit (the jaw chomps shut if open):
+  upper is armed. A respawn (`EVT_RESPAWN`, `pbRespawn`) while the upper is
+  armed disarms it the same way, stopping the pattern and shutting the
+  jaw (author's request: dying in the chomp, then running to the geyser
+  was a cheat). Upper pressed = a hit (the jaw chomps shut if open):
   the lake dries (`swapColorRect` dark blue → gray, columns 2–35, rows
   37–39, 40–42, 43–44), `SND_CRUMBLE`, and the glowing eyes flash 4 times
   (sprite 0 from the off-screen art at (60,42) 17×6, the orange on rows
@@ -848,14 +851,13 @@ soundTicksTable: 10,4,2,4,12,16,16,3,20,3,6,36,5,4,6,3,2
   ride), the next switch lit, and he's hurt: he sinks 2 rows
   (`bossLower`, one step of the sink, drawn from the hurt copy:
   `bossSrcX` = hurt from the first hit on; author's request), then
-  `BOSS_PHASE_HURT`, `bossHurtStep` swaps his face (`bossFace`: the
-  rectangle columns 11–27, rows 20–27 where the copies differ, 2 rows
-  lower per byte row sunk) between the hurt
-  (squinting) copy at 98–124 (`BOSS_HURT_SRC_X`, author's art; rows
-  14–15 above it blank too) and the normal one, with a bubble.
-  `BOSS_HURT_FLASH` = 0 (author's choice for now): hurt held 60 ticks
-  (`BOSS_HURT_SWAPS` 1), then normal; 1 (tested, liked, kept as an
-  option): flashes, 7 swaps × 8 ticks (~1 s, ending normal). The last press ends hurt and starts the outro, controls
+  `BOSS_PHASE_HURT`: his face is the hurt (squinting) copy at 98–124
+  (`BOSS_HURT_SRC_X`, author's art; rows 14–15 above it blank too), and
+  `bossHurtStep` puts the normal face back (`bossFace`: the rectangle
+  columns 11–27, rows 20–27 where the copies differ, 2 rows lower per
+  byte row sunk).
+  Hurt held `BOSS_HURT_TICKS` 60, then normal (author's choice; a
+  flashing option was tried and removed with its flag). The last press ends hurt and starts the outro, controls
   locked throughout: `swapColorRect` medium blue → background in two
   rectangles that hold all of the level's medium blue, each as small as
   possible: the cage (`BOSS_CAGE_*`: columns 34–39, rows 26–30) and the
@@ -864,7 +866,7 @@ soundTicksTable: 10,4,2,4,12,16,16,3,20,3,6,36,5,4,6,3,2
   `removeObjects(OBJ_DRIP)` (drips gone for good: easy way back;
   author's choice), `SND_SWITCH`, friend stands. `bossPhase` (`BOSS_PHASE_INTRO /
   SINK / SONG / CHEER / HURT`) drives timer 1 (`bossStep`): after the
-  hurt flash `bossSink` (`bossLower` steps) = the rise in reverse from
+  hurt second `bossSink` (`bossLower` steps) = the rise in reverse from
   the hurt copy (`bossSrcX`, so he sinks squinting) with the same
   bubbles, going on from where the hits left him (7 byte rows) (each step copies the rows left plus the
   blank rows 14–15 above the copy to erase; those must stay blank);
@@ -915,14 +917,17 @@ enables:
   their whole width each step; maybe NTSC edge fringing on gray/light
   blue. Untested ideas: AppleWin RGB vs TV mode, a black background copy;
   art fix = thicker or irregular walls, background detail.
-- Green boss hurt face: `BOSS_HURT_FLASH` (hold vs flash) is temporary;
-  once the author decides, remove the other option and the flag.
 - Yellow boss frames run ~87% busy (the 8×8 own-art boulder costs ~3,800
   cycles on an odd row), so its sounds are gated shorter each frame and
   sound lower/rougher than the other bosses (67–70%). Author's call: keep
   it (no dropped frames; a rough boulder run fits). If it ever drops
   frames: an odd-row shifted copy of the art plus a per-byte mask table
   (~800 cycles).
+- Tune rests (discussed, not needed yet): no rest note now (every gap is
+  `TUNE_GAP`; pitch 0 would buzz: the delay loop counts 256). Plan: in
+  `tuneTimer`, pitch 0 = a rest: skip `playNote` but still start timer 0
+  (length + gap; length can't be 0, that ends the tune); a sound effect
+  plays on through it.
 - Not done / offered: seed `random` from the first input; migrate
   `images/test.png` (not in the build).
 - Declined by the author: per-platform speeds; joystick/keyboard mode keys.
