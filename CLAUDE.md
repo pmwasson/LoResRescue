@@ -330,8 +330,7 @@ planned, so the player must not follow the friend out.
   columns from +`WARP_FILL_SRC`=64, rows `WARP_FILL_Y`=38–47, and adds its
   friend hopping (`FRIEND_HOP`, title style) at `warpFriendX`, row
   `WARP_HOP_Y`=37. `gameStart` clears it. `warpFriendX/Color` tables.
-- **Ending** (author's design; builds, run in a 6502 emulator, untested
-  in AppleWin): leaving the last boss with every world beaten
+- **Ending** (author's design; tested by the author in AppleWin): leaving the last boss with every world beaten
   (`advanceLevel`: next = warp and `bossesDefeated` = `DEFEATED_ALL`)
   starts level 0 with `endingPending`. `titleInit` adds the 4 friends
   as usual (no tune yet), then `endingStart`: `endingOn`, controls
@@ -425,7 +424,7 @@ planned, so the player must not follow the friend out.
   crumbling ledge is under the top right switch); only `bossSwitch`
   does that.
 - **level_blue_boss** (id 10, `blueBossEvents`; the author's art and
-  design; builds, emulator-tested script, untested in AppleWin). Locked
+  design; played and beaten by the author in AppleWin). Locked
   screen 0–39; start (24,3). Art (all byte aligned): bricks rows 32–33
   (columns 3–25), 3 pillars rows 34–41 at columns 3–8, 12–17, 20–25
   (undamaged, slightly, more), magenta lava below, row 42 the way out
@@ -497,7 +496,8 @@ planned, so the player must not follow the friend out.
   42–47 unchanged except the exit, no medium blue left, the sink area
   empty.
 - **level_yellow_boss** (id 12, `yellowBossEvents`; the boulder run, the
-  author's idea; builds, run in a 6502 emulator, untested in AppleWin).
+  author's idea; played by the author in AppleWin, incl. the steady
+  boulder fix).
   Art: Claude's spiral slope, then the author's bumps, specks, cage,
   checkpoint and the friend's way out: one corridor down a row every 8
   columns on average, twice round the 128 columns (lap 2 under lap 1),
@@ -740,7 +740,7 @@ platforms; tested).
   `reachCheckpoint` turns it light blue (`PLAT_WAKE_COLOR`) and it moves.
   Stays awake through respawns. Debug `BRK` (X = the platform) if a gray
   platform has no checkpoint. purple_2: (31,23) → checkpoint (36,12),
-  (66,24) → (71,12), both rising to row 15. Emulator-tested. Horizontal moves erase 1 pixel and draw 1; vertical moves erase and
+  (66,24) → (71,12), both rising to row 15. Tested by the author in AppleWin. Horizontal moves erase 1 pixel and draw 1; vertical moves erase and
   redraw a row (`drawObjRow`).
 - **Checkpoint:** solid column; touching it sets the respawn point, removes
   it, posts `EVT_CHECKPOINT`.
@@ -750,8 +750,8 @@ platforms; tested).
 - **Drip:** solid pixel in the background. Waits `DRIP_WAIT=60`, falls a row
   every `DRIP_FALL=2`. Spike color kills; other colors are harmless and
   splash on the player. Start timers staggered by `(objX*4) & $3F`.
-- **Geyser** (author's idea; builds, run in a 6502 emulator on a test
-  level, untested in AppleWin): a column of its color shooting up from
+- **Geyser** (author's idea; played by the author in AppleWin: purple boss,
+  green_3): a column of its color shooting up from
   its bottom pixel (`objMax`) to the top of its path (`objMin`) and
   falling back like a thrown ball: shared table `geyserFall[t]` = rows
   fallen from rest after t ticks at gravity `GEYSER_G` 12/256 rows/tick²

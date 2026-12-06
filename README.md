@@ -11,12 +11,15 @@ the name. One sunny day, while his colorful friends hop happily around,
 the earth opens up beneath them and they tumble into a vast underground
 labyrinth. Only Nibble is small enough and brave enough to go after them.
 
-To rescue them he'll have to run and jump through hand-drawn caverns full
-of spikes, moving platforms, crumbling ledges, poison drips and bullets,
-dropping deeper and deeper into the labyrinth: fall off the bottom of the
-screen to reach the next level. Some friends are held by monsters. Free
-one and it takes a shortcut back to safety, while Nibble presses on
-deeper to find the rest.
+The labyrinth has four worlds, green, blue, purple and yellow, and each
+friend fell into a different one. From the warp zone Nibble picks a world
+and drops in. To rescue his friend he'll have to run and jump through
+hand-drawn caverns full of spikes, moving platforms, crumbling ledges,
+poison drips, geysers and bullets, dropping deeper and deeper: fall off
+the bottom of the screen to reach the next level. At the bottom of each
+world a monster holds the friend captive. Beat it and the friend takes a
+shortcut back to safety, while Nibble heads back to the warp zone to find
+the rest.
 
 > HalfByteHero is a work in progress. Levels, features and controls may
 > change.
@@ -32,21 +35,29 @@ deeper to find the rest.
   with moving platforms that carry you, push you and can crush you.
 - **Lots to dodge and use:**
   - **Spikes:** each level picks its own deadly color.
-  - **Moving platforms:** horizontal and vertical.
+  - **Moving platforms:** horizontal and vertical. A gray one sleeps until
+    you reach the checkpoint next to it, then gives you a ride back up.
   - **Crumbling ledges:** they flash, crack and fall away after you step on
     them.
   - **Drips:** water is harmless, poison kills.
+  - **Geysers:** ride a water geyser up like an elevator; a poison one
+    kills.
   - **Bullets:** a flashing warning gives you half a second before each shot.
   - **Checkpoints:** touch one to set where you respawn.
-  - **Switches:** press one by landing on it or bumping into it. What it
-    does depends on the level: on the boss level it makes every pixel of
-    one color vanish, breaking open a cage.
-  - **A boss level** on a locked screen, where a slime monster rises out
-    of the ooze, guarding a caged friend.
+  - **Switches:** press one by landing on it, bumping it with your head or
+    walking into it. What it does depends on the level: open doors, make
+    ghost platforms solid for a few seconds (listen to them tick), or hurt
+    a boss. A gray switch does nothing right now.
+- **Four bosses**, each a different kind of fight on a locked screen:
+  - a slime monster rising out of the ooze, under poison drips;
+  - a one-eyed giant who hops and throws boulders, standing on pillars
+    you'll have to blow up;
+  - a boulder that chases you down a spiraling tunnel;
+  - a giant skull whose jaw snaps shut on anyone in its mouth.
 - **Little animated scenes:** the title page tells how Nibble's friends
-  fell into the labyrinth, with the camera panning over to watch, and the
-  boss level has an intro and an outro. The controls lock while a scene
-  plays.
+  fell into the labyrinth, with the camera panning over to watch, the warp
+  zone shows each friend dropping into their world, and every boss has an
+  intro and an outro. The controls lock while a scene plays.
 - **Sound and music** on the Apple's one-bit speaker: sound effects for
   jumps, landings, cracks, drips, shots, checkpoints, bubbling slime and
   more, plus short tunes, all played without slowing the game.
@@ -55,17 +66,19 @@ deeper to find the rest.
 
 ## Levels
 
-Six hand-drawn levels:
-
 | Level | |
 | --- | --- |
-| 0 | Title screen. It's playable: walk right to find your friends, watch them fall, then jump into the hole after them to start |
-| 1–4 | Main levels |
-| 5 | Boss level: free your friend from the slime monster |
+| Title | It's playable: walk right to find your friends, watch them fall, then jump into the hole after them to start |
+| Warp zone | Four holes, one per world. Drop into one to start that world; a beaten world's hole is filled in and its friend hops beside it |
+| Green world | 3 levels and the slime monster |
+| Blue world | 3 levels and the one-eyed giant |
+| Purple world | 2 levels and the skull |
+| Yellow world | 1 level and the boulder run (more levels to come) |
 
 Falling off the bottom of a level takes you to the next one. Dying (spikes,
-poison, bullets or being crushed) sends you back to the start of the level,
-or to the last checkpoint you touched.
+poison, bullets, boulders or being crushed) freezes the screen for a moment,
+with a blinking pixel where you died, then sends you back to the start of
+the level or to the last checkpoint you touched. Lives are unlimited.
 
 ## System requirements
 
@@ -90,7 +103,8 @@ Moving, jumping and Return are ignored while a scene is playing.
 
 The ready-to-run disk image is in this repository:
 [`disk/hbh.dsk`](disk/hbh.dsk), a 140K ProDOS disk that boots straight into
-the game.
+the game. It's the latest development build, so it may include debug
+features, such as Space to skip to the next level.
 
 ### On an emulator
 
@@ -134,7 +148,8 @@ cd src
 build.bat
 ```
 
-This converts the images in `images/` to `build/*.asm`, assembles
+This converts the images in `images/` to `build/*.asm`, packs the levels
+(run-length encoded, so they all fit inside the program), assembles
 `src/game.asm`, writes the disk image to `disk/hbh.dsk` and starts
 AppleWin.
 
@@ -142,8 +157,9 @@ AppleWin.
 
 Levels are 128×48 indexed PNG images in `images/`, drawn with the 16
 Apple II lo-res colors plus three marker colors that tell the converter
-where things go: the player start, checkpoints, ledges, switches, and the
-paths of platforms, drips and bullets. The levels are drawn in
+where things go: the player start, spikes, checkpoints, ledges, switches,
+the background and ghost colors, a locked screen, and the paths of
+platforms, drips, geysers and bullets. The levels are drawn in
 [Aseprite](https://www.aseprite.org/) with a 19-color palette: the 16
 lo-res colors in Apple order, then the three markers.
 `scripts/imageConvert.py --level` turns each image into level data, and
@@ -174,21 +190,27 @@ finishing). Handlers build scenes from a small toolkit:
 - locking the controls
 - panning the camera
 - actors (colored pixels drawn over the level, like Nibble's friends)
-- copying art onto the level
+- sprites (small pictures drawn over the level, like the boulders)
+- regions that notice the player walking in
+- copying art onto the level, swapping colors in a rectangle, and sinking
+  art into the ground
 
 Animation frames can be drawn as full copies of a level image. Then
 `scripts/imageConvert.py --rect X Y W H --label name` grabs just the
 rectangle that changed, ready to copy into the level when the frame
 plays. The title page's opening hole is made this way, from
-`images/level_title_hole1.png` to `level_title_hole3.png`.
+`images/level_title_hole1.png` to `level_title_hole3.png`. For frames drawn
+side by side in the level image itself, `scripts/diffFrames.py` writes code
+that changes only the bytes that differ between two frames: that's how the
+skull's jaw moves.
 
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
 | `src/` | game source (`game.asm`), hardware defines, build script, linker config |
-| `images/` | level PNGs (level 0 is the title page) and the title animation frames |
-| `scripts/` | image/level converter, jump table generator |
+| `images/` | level PNGs (`level_title.png` is the title page) and the title animation frames |
+| `scripts/` | image/level converter, level packer, frame differ, jump table generator |
 | `disk/` | the playable disk image and the blank ProDOS template |
 | `build/` | generated files (not in git) |
 
