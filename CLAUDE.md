@@ -338,7 +338,7 @@ planned, so the player must not follow the friend out.
   locked, the player inactive (not drawn) with `playerXHi` set so the
   camera shows the friends (`ENDING_CAMERA_X` = `TITLE_CAMERA_X` 66),
   Nibble = a fifth hopping friend, white, at (92, row 31, on the mound's top like them); no title region. `ENDING_HOLD` 360 ticks (6 s; author's choice), then
-  `panCamera` to `ENDING_TITLE_X` 1 (the title, columns 12–30, centered;
+  `panCamera` to `ENDING_TITLE_X` 1 (the title, columns 9–32, centered;
   the short way from 66 is right, wrapping past 127: asserted, author's
   request); on arrival `TUNE_TITLE` and `endingWait`: Return (`readKeys`) calls
   `gameStart`, Esc quits as always; Return before that is ignored.
