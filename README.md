@@ -180,7 +180,7 @@ Animation frames can be drawn as full copies of a level image. Then
 `scripts/imageConvert.py --rect X Y W H --label name` grabs just the
 rectangle that changed, ready to copy into the level when the frame
 plays. The title page's opening hole is made this way, from
-`images/level0_hole1.png` to `level0_hole3.png`.
+`images/level_title_hole1.png` to `level_title_hole3.png`.
 
 ## Project layout
 

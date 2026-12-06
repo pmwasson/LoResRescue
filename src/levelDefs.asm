@@ -23,7 +23,7 @@ LEVEL_PAGES         = LEVEL_SIZE / 256
 ; Level numbers (startLevel, levelNext, warpLevel): the order of the
 ; levels in levels.asm (asserted there) and of the packed streams
 .enum
-    LEVEL_TITLE                 ; 0 level0 (title page)
+    LEVEL_TITLE                 ; 0 level_title (title page)
     LEVEL_WARP                  ; 1 pick a world
     LEVEL_BLUE_1                ; 2
     LEVEL_PURPLE_1              ; 3

@@ -2014,6 +2014,67 @@ next:
     ldx     objIndex
     jmp     loop
 done:
+    ; fall through
+.endproc
+
+;-----------------------------------------------------------------------------
+; pairSleepers
+;
+; A gray platform (SWITCH_OFF_COLOR, author's idea) sleeps until the
+; player reaches the checkpoint nearest to it by column (its objSleep =
+; that checkpoint's index; $FF = awake, every other object). Paired here
+; at the level start, since a reached checkpoint becomes OBJ_NONE.
+; reachCheckpoint wakes it: light blue, moving
+;-----------------------------------------------------------------------------
+
+.proc   pairSleepers
+
+    ldx     objCount
+loop:
+    dex
+    bmi     done
+    lda     #$FF                ; awake
+    sta     objSleep,x
+    lda     objType,x
+    cmp     #OBJ_HPLAT
+    beq     platform
+    cmp     #OBJ_VPLAT
+    bne     loop
+platform:
+    lda     objColor,x
+    cmp     #SWITCH_OFF_COLOR
+    bne     loop
+    lda     #$FF                ; the nearest checkpoint (Y), distance
+    sta     sleepBest
+    ldy     objCount
+find:
+    dey
+    bmi     found
+    lda     objType,y
+    cmp     #OBJ_CHECKPOINT
+    bne     find
+    lda     objX,x              ; |column difference|, round the level
+    sec
+    sbc     objX,y
+    and     #LEVEL_WIDTH-1
+    cmp     #LEVEL_WIDTH/2
+    bcc     :+
+    eor     #LEVEL_WIDTH-1      ; 128 - d (- 1: same order)
+:
+    cmp     sleepBest
+    bcs     find
+    sta     sleepBest
+    tya
+    sta     objSleep,x
+    jmp     find
+found:
+.if ::DEBUG
+    lda     objSleep,x
+    bpl     loop
+    brk                         ; a gray platform with no checkpoint: X
+.endif
+    jmp     loop
+done:
     rts
 
 .endproc
@@ -2060,6 +2121,8 @@ loop:
     lda     objPhase,x
     cmp     platTimer
     bne     loop                ; not this platform's tick
+    lda     objSleep,x
+    bpl     loop                ; asleep until its checkpoint (gray)
     stx     objIndex
     lda     objType,x
     cmp     #OBJ_HPLAT
@@ -3015,7 +3078,9 @@ press:
 
 SWITCH_FLASH        = 8         ; ticks a pressed switch shows white
 SWITCH_OFF_COLOR    = $5        ; gray: inactive (not for a level whose
-                                ;   background or shadow color is gray)
+                                ;   background or shadow color is gray;
+                                ;   a gray platform sleeps: pairSleepers)
+PLAT_WAKE_COLOR     = $7        ; light blue: a woken platform
 
 .proc   pressSwitch
     lda     #SWITCH_FLASH
@@ -3244,6 +3309,23 @@ reappear:
     jsr     drawObjColumn       ; erase
     lda     #OBJ_NONE
     sta     objType,x
+    ldy     objCount            ; wake its sleeping platforms
+wake:
+    dey
+    bmi     posted
+    txa
+    cmp     objSleep,y
+    bne     wake
+    lda     #$FF
+    sta     objSleep,y
+    lda     #PLAT_WAKE_COLOR
+    sta     objColor,y
+    sty     sleepBest           ; (drawObjRow returns X = objIndex)
+    ldx     sleepBest
+    jsr     drawObjRow
+    ldy     sleepBest
+    jmp     wake
+posted:
     lda     #EVT_CHECKPOINT
     jmp     postEvent           ; tail call (X = object)
 
@@ -4832,8 +4914,8 @@ allGone:
 ; Esc quits.
 ;-----------------------------------------------------------------------------
 
-ENDING_NIBBLE_X     = 93        ; Nibble hops just right of the friends
-ENDING_NIBBLE_Y     = 32        ;   (the mound slopes: one row lower)
+ENDING_NIBBLE_X     = 92        ; Nibble hops just right of the friends,
+ENDING_NIBBLE_Y     = 31        ;   on the mound's top like them
 ENDING_NIBBLE_COLOR = $F        ; white
 ENDING_CAMERA_X     = TITLE_CAMERA_X    ; the friends: 66..105
 ENDING_TITLE_X      = 1         ; the title (columns 12..30) centered
@@ -6579,24 +6661,38 @@ done:
 
 ; Sprite from the distance: column, frame, row (its bottom row on the
 ; floor under its bottom left pixel, distance + 2, so it never sinks into
-; the step it's leaving), minus the hop
+; the step it's leaving), minus the hop. All three use the shown
+; distance: Nibble's distance + floor(boulder - Nibble) in 8.8 (= its
+; distance, one less while its fraction is behind his). That steps only
+; when the gap between them crosses a column, not whenever either of
+; them (and the camera, which follows him) does, so it doesn't shake
+; while he runs (author's report). At most a column behind its true
+; place; ybTouch uses the sprite, ybPassed the true distance
 .proc   ybPosition
     ldx     #YB_SPRITE
+    lda     ybDistLo
+    cmp     playerXLo           ; carry clear: its fraction is behind his
     lda     ybDistHi
+    sbc     #0                  ;   so a column back
+    sta     ybShowHi
+    lda     ybDistTop
+    sbc     #0
+    sta     ybShowTop
+    lda     ybShowHi
     and     #LEVEL_WIDTH-1
     sta     spriteX,x
-    lda     ybDistHi            ; frame ((distance - YB_DROP_X) / 2) & 7,
+    lda     ybShowHi            ; frame ((distance - YB_DROP_X) / 2) & 7,
     sec                         ;   8 columns each (upright at YB_DROP_X)
     sbc     #YB_DROP_X
     and     #$0E
     asl
     asl
     sta     spriteSrcX,x
-    lda     ybDistHi            ; (distance + 2) / 8, signed
+    lda     ybShowHi            ; (distance + 2) / 8, signed
     clc
     adc     #2
     sta     ybTemp
-    lda     ybDistTop
+    lda     ybShowTop
     adc     #0
     ldy     #3
 shift:
@@ -6857,15 +6953,16 @@ PB_SINK_H           = 30
 PB_SINK_STEPS       = PB_SINK_H / 2
 PB_SINK_TICKS       = 6
 PB_OUTRO_DELAY      = 60
-PB_CAGE_X           = 34        ; light blue cage bars (34..38, rows 42..45;
-PB_CAGE_Y           = 42        ;   the floor, row 46, stays)
-PB_CAGE_W           = 5
-PB_CAGE_H           = 4
+PB_CAGE_X           = 34        ; light blue cage (34..39, rows 42..46: the
+PB_CAGE_Y           = 42        ;   bars, the floor and the friend's way
+PB_CAGE_W           = 6         ;   out along it, (39,46)) -> black
+PB_CAGE_H           = 5
 PB_CAGE_COLOR       = $7
+PB_FRIEND           = 0         ; the friend's index (the only one)
 PB_FRIEND_X         = 36        ; in the cage
 PB_FRIEND_Y         = 45
-PB_EXIT_X           = 39        ; the friend's way out (right edge)
-PB_EXIT_Y           = 45
+PB_EXIT_X           = 39        ; the friend's way out (right edge), a row
+PB_EXIT_Y           = 46        ;   below the cage floor it stood on
 PB_WALL_COLOR       = $3
 PB_EYES             = 0         ; sprite: the glowing eyes (off screen art,
 PB_EYES_SRC_X       = 60        ;   orange on black: transparent), over the
@@ -7455,10 +7552,9 @@ sunk:
     lda     #PB_CAGE_COLOR
     ldx     levelBgColor
     jsr     swapColorRect
-    lda     levelBgColor        ; and its way out
-    ldx     #PB_EXIT_X
-    ldy     #PB_EXIT_Y
-    jsr     setPixel
+    ldx     #PB_FRIEND          ; its floor gone: the friend drops a row
+    inc     friendBaseY,x       ;   (onto the way out)
+    inc     actorY,x
     lda     #SND_SWITCH
     jsr     playSound
     lda     #PB_PHASE_SONG
@@ -8337,6 +8433,8 @@ ybHopStep:      .byte   0       ;   hopping: ybHopRows entry + 1, 0 = not
 ybHopTicks:     .byte   0       ;   ticks to the next hop step
 ybHop:          .byte   0       ;   rows up
 ybTemp:         .byte   0
+ybShowHi:       .byte   0       ;   ybPosition: the distance shown
+ybShowTop:      .byte   0
 ybOdd:          .byte   0
 ybPhase:        .byte   0       ;   YB_PHASE_*
 ybMusicDone:    .byte   0       ;   bit 7: the intro tune has played
@@ -8398,10 +8496,10 @@ rectRow:        .byte   0
 rectI:          .byte   0
 
 ; Title scene (titleEvents): the friends stand on the mound (top row 32,
-; columns 79..92) where the earth opens (level0_hole1..3.png)
+; columns 79..92) where the earth opens (level_title_hole1..3.png)
 TITLE_FRIENDS   = 4
 ;                       orange  aqua    pink    light blue (warp order)
-titleFriendX:   .byte   83,     86,     88,     91
+titleFriendX:   .byte   83,     86,     88,     90
 titleFriendY:   .byte   31,     31,     31,     31      ; standing row
 titleFriendColor:.byte  FRIEND_BLUE_WORLD, FRIEND_GREEN_WORLD, FRIEND_PURPLE_WORLD, FRIEND_YELLOW_WORLD
 .assert TITLE_FRIENDS <= ACTOR_COUNT, error, "too many title friends for the actors"
@@ -8475,7 +8573,7 @@ titleDropPitch: .byte   92,     110,    140,    168
 titleStep:      .byte   0       ; next scene step
 titleIndex:     .byte   0
 
-; Earth frames: the part of each images\level0_holeN.png that changed
+; Earth frames: the part of each images\level_title_holeN.png that changed
 ; from the frame before (generated, see build.bat)
 .include "titleHole1.asm"
 .include "titleHole2.asm"
@@ -8495,6 +8593,9 @@ OBJ_TABLE_SIZE  = 30            ; entries per obj* table (see imageConvert.py)
 .assert objX - objType = OBJ_TABLE_SIZE, error, "OBJ_TABLE_SIZE doesn't match the level data"
 objPhase:       .res    OBJ_TABLE_SIZE  ; tick the platform moves on
 objOnColor:     .res    OBJ_TABLE_SIZE  ; its color in the level (switchOn)
+objSleep:       .res    OBJ_TABLE_SIZE  ; a gray platform: its checkpoint
+                                        ;   ($FF = awake; pairSleepers)
+sleepBest:      .byte   0       ; pairSleepers / reachCheckpoint
 objIndex:       .byte   0       ; object being processed
 platPixels:     .byte   0       ; pixels left to draw (drawObjRow)
 platColor:      .byte   0       ; color being drawn (drawObjRow)
@@ -8583,7 +8684,7 @@ levelNext:
 ; Event handler of each level, indexed by levelId (the --id given to
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
-;                       id: 0 level0 (title)    1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss
+;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss
 levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents
 levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents
 levelHandlerEnd:
@@ -8654,7 +8755,7 @@ linePage:
 
 ; Active level: global labels (levelBgColor, objX, background, ...) used by
 ; the game, in free RAM at ACTIVE_LEVEL (between lo-res page 2 and the
-; binary at $2000), not in the binary: level0.asm is assembled into the
+; binary at $2000), not in the binary: level_title.asm is assembled into the
 ; ACTIVE segment (start2000.cfg: a memory area with no file), so its
 ; labels get their addresses there but its bytes aren't written, and the
 ; labels follow any header change. Garbage until gameStart's startLevel
@@ -8666,7 +8767,7 @@ codeOrg = *                     ; .org isn't per segment: restored below
 .pushseg
 .segment "ACTIVE"
 .org    ACTIVE_LEVEL
-.include "level0.asm"
+.include "level_title.asm"
 .popseg
 .org    codeOrg
 .assert codeOrg <= $BF00, error, "the binary (code + packed levels) runs into ProDOS at $BF00"

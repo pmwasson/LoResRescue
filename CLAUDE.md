@@ -249,12 +249,13 @@ planned, so the player must not follow the friend out.
   by one left to right (note each), unlock when all gone; the player
   jumps in (fall off → level 1). All positions/colors/timing/art are in
   the `title*` and `regionDef*` tables; hole frame rectangles are in
-  `build.bat`. New art (author's): `level0.png` (closed) and
-  `level0_hole1..3.png` exported from Aseprite layers (the `.ase` stays
+  `build.bat`. New art (author's): `level_title.png` (closed) and
+  `level_title_hole1..3.png` exported from Aseprite layers (the `.ase` stays
   out of the build by request: use the PNGs). Frames = smallest
   rectangle of change from the previous frame: (75,26) 21×22, then
   (73,20) 26×28 twice (frame 2 adds flying gray debris, frame 3 clears
-  it). Friends on row 31 at 83/86/88/91 (mound top row 32, columns
+  it). Friends on row 31 at 83/86/88/90 (was 91; moved so Nibble fits beside
+  them in the ending) (mound top row 32, columns
   79–92); region (72,31)–(75,34) (moved there so the hopping friends
   are visible on the way). The scene pans the camera to
   `TITLE_CAMERA_X`=66 (shows 66–105) while the friends keep hopping; on
@@ -336,8 +337,7 @@ planned, so the player must not follow the friend out.
   as usual (no tune yet), then `endingStart`: `endingOn`, controls
   locked, the player inactive (not drawn) with `playerXHi` set so the
   camera shows the friends (`ENDING_CAMERA_X` = `TITLE_CAMERA_X` 66),
-  Nibble = a fifth hopping friend, white, at (93, row 32: the mound
-  slopes); no title region. `ENDING_HOLD` 360 ticks (6 s; author's choice), then
+  Nibble = a fifth hopping friend, white, at (92, row 31, on the mound's top like them); no title region. `ENDING_HOLD` 360 ticks (6 s; author's choice), then
   `panCamera` to `ENDING_TITLE_X` 1 (the title, columns 12–30, centered;
   the short way from 66 is right, wrapping past 127: asserted, author's
   request); on arrival `TUNE_TITLE` and `endingWait`: Return (`readKeys`) calls
@@ -359,7 +359,7 @@ planned, so the player must not follow the friend out.
   `levelShadowColor` (the active level's labels follow automatically).
 - The active level lives at `ACTIVE_LEVEL` = `$1000`–`$1CFF` (free RAM
   between lo-res page 2 and the binary), not in the binary: game.asm
-  includes `level0.asm` in the `ACTIVE` segment (`start2000.cfg`: memory
+  includes `level_title.asm` in the `ACTIVE` segment (`start2000.cfg`: memory
   area at `$1000` with `file = ""`), so its global labels (`levelBgColor`,
   `objX`, `background`, …) get real addresses but no bytes are written.
   ca65's `.org` isn't per segment, so the code saves `codeOrg = *` and
@@ -392,14 +392,14 @@ planned, so the player must not follow the friend out.
   emulator against levels.bin) → reset queue/timers, pick handler →
   `initObjects` → player start → `playerInit` → post
   `EVT_LEVEL_START`.
-- Order (= ids 0–14): 0 `level0` (title page), 1 `level_warp` (pick a
+- Order (= ids 0–14): 0 `level_title` (title page, was level0), 1 `level_warp` (pick a
   world), 2 `level_blue_1`, 3 `level_purple_1`, 4 `level_green_1`,
   5 `level_green_2`, 6 `level_yellow_1`, 7 `level_green_boss`,
   8 `level_blue_2`, 9 `level_blue_3`, 10 `level_blue_boss`,
   11 `level_purple_2` (the author's, done for now), 12
   `level_yellow_boss`, 13 `level_green_3` (the author's, with geysers,
   done for now), 14 `level_purple_boss` (appended; play order comes from `levelNext`). Procs are
-  `level0Data`, `levelWarpData`, `levelBlue1Data`, … Worlds: each has a
+  `levelTitleData`, `levelWarpData`, `levelBlue1Data`, … Worlds: each has a
   friend whose color matches the world, 2–4 levels + a boss (planned).
   The boss level's dark green spike color is intentional.
 - **level_blue_3** (the author's design; tested and liked; replaced
@@ -512,7 +512,11 @@ planned, so the player must not follow the friend out.
   0, upright, is at column 2; the author's PNG had another emulator's
   palette, swapped for the project's, indices unchanged), row from the
   distance (bottom on the formula floor under distance+2; drawn over
-  bumps), `YB_SPEED` $29 (Nibble's `MAX_VX` $2B), random hops
+  bumps; column, frame and row all from the shown distance = Nibble's
+  + floor(boulder − Nibble) in 8.8, one column back while its fraction
+  is behind his, so it doesn't shake while the camera follows him:
+  author's report, measured 56 → 1 direction reversals in 4 s of
+  running; `ybPassed` uses the true distance), `YB_SPEED` $29 (Nibble's `MAX_VX` $2B), random hops
   (`ybHopRows`, up to 3 rows, `SND_BUMP` landing; none from `YB_NO_HOP`
   232). Touching its art = `DEATH_BOULDER` (`ybTouch`), and so does its
   left edge passing Nibble's distance (`ybPassed`; author's request: a
@@ -595,11 +599,11 @@ planned, so the player must not follow the friend out.
   lower switch removed (erased, `OBJ_NONE`; author's request), the lower
   jaw (6–33 × 36–39) yellow → gray (part of the dry lake bed), once the eyes are done the skull
   above it sinks (`shiftAreaDown` columns 2–36, rows 6–35, 15 steps of 6
-  ticks, `playBubble`), Nibble falls, the cage (light blue bars 34–38 ×
-  42–45) → black and its way out (39,45) opened, `SND_SWITCH`, 60,
-  `TUNE_TITLE`, its end + 60, the pink friend (stands in the cage at
-  (36,45): only 3 rows tall, so no hops) cheers and runs off right, (39,45)
-  plugged purple, `DEFEATED_PURPLE`, the light blue path inside the left
+  ticks, `playBubble`), Nibble falls, the cage (light blue: bars,
+  floor and the way out along it, 34–39 × 42–46) → black, the friend
+  drops a row onto row 46, `SND_SWITCH`, 60, `TUNE_TITLE`, its end + 60,
+  the pink friend (stood in the cage at (36,45): only 3 rows tall, so no
+  hops) cheers and runs off right through (39,46), then plugged purple, `DEFEATED_PURPLE`, the light blue path inside the left
   wall (columns 1–4, rows 34–47) → black, `geyserStop`, unlock; falling
   off → warp.
   Column 0 is wall (the author's), so Nibble walking left stops over the
@@ -634,8 +638,8 @@ planned, so the player must not follow the friend out.
 ## Level PNG format (scripts/imageConvert.py --level)
 
 **Aseprite sources:** some PNGs are exported from layered `.ase` files
-(not in the build): `images\level0.ase` (→ `level0.png`,
-`level0_hole1..3.png`) and `images\level_purple_boss.ase` (→
+(not in the build): `images\level_title.ase` (→ `level_title.png`,
+`level_title_hole1..3.png`) and `images\level_purple_boss.ase` (→
 `level_purple_boss.png`). Whenever reading or converting one of those
 PNGs, compare modification times and warn the author if the `.ase` is
 newer than its PNG (an edit not exported yet; author's request).
@@ -710,7 +714,7 @@ even. Emits `NAME_X/_Y/_WIDTH/_HEIGHT` (label → UPPER_SNAKE, e.g.
 `titleHole1` → `TITLE_HOLE1_X`) and `name:` with H/2 rows of W bytes
 (byte = 2 rows, low nibble top). The coordinates live only in
 `build.bat`; game.asm's `rect*` tables use the constants. Title frames:
-`images\level0_hole1..3.png` = full copies of level0 with the hole
+`images\level_title_hole1..3.png` = full copies of level_title with the hole
 opening, each rectangle = what changed since the previous frame (no
 auto-detection, by request). The old picture mode was removed (author
 deleted `title.png`).
@@ -727,7 +731,16 @@ step. `checkObjects` dispatches the rest. Staggering plus the fast
 platforms; tested).
 
 - **Platforms:** carry riders (`checkRider`), push the player, crush if no
-  room. Horizontal moves erase 1 pixel and draw 1; vertical moves erase and
+  room. **Sleeping platforms** (author's idea, for purple_2: a ride back
+  up after falling, without dying): a platform drawn gray
+  (`SWITCH_OFF_COLOR`) stays put (solid) until the player reaches the
+  checkpoint nearest to it by column (`pairSleepers` at the level start
+  stores that checkpoint's index in `objSleep`, $FF = awake; a reached
+  checkpoint becomes `OBJ_NONE`, so it can't be found later); then
+  `reachCheckpoint` turns it light blue (`PLAT_WAKE_COLOR`) and it moves.
+  Stays awake through respawns. Debug `BRK` (X = the platform) if a gray
+  platform has no checkpoint. purple_2: (31,23) → checkpoint (36,12),
+  (66,24) → (71,12), both rising to row 15. Emulator-tested. Horizontal moves erase 1 pixel and draw 1; vertical moves erase and
   redraw a row (`drawObjRow`).
 - **Checkpoint:** solid column; touching it sets the respawn point, removes
   it, posts `EVT_CHECKPOINT`.

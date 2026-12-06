@@ -20,8 +20,8 @@
 ; Each level in its own scope so the labels don't clash
 ; (e.g. levelWarpData::levelData)
 
-.proc level0Data                ; title
-.include "level0.asm"
+.proc levelTitleData            ; title
+.include "level_title.asm"
 .endproc
 
 .proc levelWarpData             ; pick a world
@@ -85,10 +85,10 @@ levelsEnd:
 ; Check each level's size and that it sits at its LEVEL_* number
 .macro  Level scope, number
     .assert scope::levelDataEnd - scope::levelData = LEVEL_SIZE, error, .sprintf("%s: wrong size", .string(scope))
-    .assert scope::levelData - level0Data::levelData = number * LEVEL_SIZE, error, .sprintf("%s: not at its LEVEL_* number", .string(scope))
+    .assert scope::levelData - levelTitleData::levelData = number * LEVEL_SIZE, error, .sprintf("%s: not at its LEVEL_* number", .string(scope))
 .endmacro
 
-    Level   level0Data,         LEVEL_TITLE
+    Level   levelTitleData,     LEVEL_TITLE
     Level   levelWarpData,      LEVEL_WARP
     Level   levelBlue1Data,     LEVEL_BLUE_1
     Level   levelPurple1Data,   LEVEL_PURPLE_1
@@ -104,4 +104,4 @@ levelsEnd:
     Level   levelGreen3Data,    LEVEL_GREEN_3
     Level   levelPurpleBossData, LEVEL_PURPLE_BOSS
 
-.assert levelsEnd - level0Data::levelData = LEVEL_COUNT * LEVEL_SIZE, error, "a level is missing a Level line or LEVEL_* entry"
+.assert levelsEnd - levelTitleData::levelData = LEVEL_COUNT * LEVEL_SIZE, error, "a level is missing a Level line or LEVEL_* entry"

@@ -4,7 +4,7 @@ cd ..\build
 :: Convert images
 ::---------------------------------------------------------------------------
 :: --id is each level's unique id (picks its event handler: levelHandlerLo/Hi in game.asm)
-python3 ..\scripts\imageConvert.py --level --id 0 ..\images\level0.png level0.png >  ..\build\level0.asm  || exit
+python3 ..\scripts\imageConvert.py --level --id 0 ..\images\level_title.png level_title.png >  ..\build\level_title.asm  || exit
 python3 ..\scripts\imageConvert.py --level --id 1 ..\images\level_warp.png level_warp.png >  ..\build\level_warp.asm  || exit
 python3 ..\scripts\imageConvert.py --level --id 2 ..\images\level_blue_1.png level_blue_1.png >  ..\build\level_blue_1.asm  || exit
 python3 ..\scripts\imageConvert.py --level --id 3 ..\images\level_purple_1.png level_purple_1.png >  ..\build\level_purple_1.asm  || exit
@@ -21,11 +21,11 @@ python3 ..\scripts\imageConvert.py --level --id 13 ..\images\level_green_3.png l
 python3 ..\scripts\imageConvert.py --level --id 14 ..\images\level_purple_boss.png level_purple_boss.png >  ..\build\level_purple_boss.asm  || exit
 python3 ..\scripts\diffFrames.py ..\images\level_purple_boss.png --window 2 2 35 38 --colors 8,13 --frame closed 0 --frame up2 47 --frame up3 87 --step pbJawOpen closed up2 --step pbJawShut up2 closed --step pbJawUp3 up2 up3 --step pbJawDown2 up3 up2 > ..\build\purpleJaw.asm  || exit
 
-:: Title animation frames (copies of level0 with the hole opening): --rect X Y W H
+:: Title animation frames (copies of level_title with the hole opening): --rect X Y W H
 :: grabs the part that changed from the frame before (Y and H even) for copyRect
-python3 ..\scripts\imageConvert.py --rect 75 26 21 22 --label titleHole1 ..\images\level0_hole1.png >  ..\build\titleHole1.asm  || exit
-python3 ..\scripts\imageConvert.py --rect 73 20 26 28 --label titleHole2 ..\images\level0_hole2.png >  ..\build\titleHole2.asm  || exit
-python3 ..\scripts\imageConvert.py --rect 73 20 26 28 --label titleHole3 ..\images\level0_hole3.png >  ..\build\titleHole3.asm  || exit
+python3 ..\scripts\imageConvert.py --rect 75 26 21 22 --label titleHole1 ..\images\level_title_hole1.png >  ..\build\titleHole1.asm  || exit
+python3 ..\scripts\imageConvert.py --rect 73 20 26 28 --label titleHole2 ..\images\level_title_hole2.png >  ..\build\titleHole2.asm  || exit
+python3 ..\scripts\imageConvert.py --rect 73 20 26 28 --label titleHole3 ..\images\level_title_hole3.png >  ..\build\titleHole3.asm  || exit
 
 :: Yellow boss boulder: 8 frames of 8x8 side by side (drawn as a sprite)
 python3 ..\scripts\imageConvert.py --rect 0 0 64 8 --label yellowBoulder ..\images\yellow_boss_sprite.png >  ..\build\yellowBoulder.asm  || exit
