@@ -8174,7 +8174,7 @@ next:
 tooOld:
     jsr     textScreen
     jsr     inlinePrint         ; uppercase: a II or II+ has no lowercase
-    .byte   "HALF BYTE HERO REQUIRES AN APPLE IIE",13
+    .byte   "LO-RES RESCUE REQUIRES AN APPLE IIE",13
     .byte   "OR NEWER.",13,13,0
     jmp     pressKeyToExit
 

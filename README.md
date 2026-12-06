@@ -1,4 +1,6 @@
-# HalfByteHero
+# Lo-Res Rescue
+
+*A Half Byte Hero adventure starring Nibble*
 
 A fast, smooth-scrolling platformer for the Apple II, written in 6502
 assembly and played entirely in **lo-res graphics**: the whole screen is
@@ -21,7 +23,7 @@ world a monster holds the friend captive. Beat it and the friend takes a
 shortcut back to safety, while Nibble heads back to the warp zone to find
 the rest.
 
-> HalfByteHero is a work in progress. Levels, features and controls may
+> Lo-Res Rescue is a work in progress. Levels, features and controls may
 > change.
 
 ## Features
@@ -101,11 +103,11 @@ Moving, jumping and Return are ignored while a scene is playing.
 
 ## Download and play
 
-**[Play it in your browser](https://apple2ts.com/?theme=minimal&#https://github.com/pmwasson/HalfByteHero/raw/refs/heads/main/disk/hbh.dsk)**
+**[Play it in your browser](https://apple2ts.com/?theme=minimal&#https://github.com/pmwasson/LoResRescue/raw/refs/heads/main/disk/loresrescue.dsk)**
 with the Apple2TS emulator: no download needed.
 
 The ready-to-run disk image is in this repository:
-[`disk/hbh.dsk`](disk/hbh.dsk), a 140K ProDOS disk that boots straight into
+[`disk/loresrescue.dsk`](disk/loresrescue.dsk), a 140K ProDOS disk that boots straight into
 the game. It's the latest development build, so it may include debug
 features, such as Space to skip to the next level.
 
@@ -115,23 +117,23 @@ Any Apple IIe/IIc/IIgs emulator that runs ProDOS disks will work, for
 example:
 
 - **[AppleWin](https://github.com/AppleWin/AppleWin)** (Windows): choose an
-  Apple //e (enhanced), insert `hbh.dsk` in drive 1 and reboot. The build
+  Apple //e (enhanced), insert `loresrescue.dsk` in drive 1 and reboot. The build
   script launches it this way:
-  `Applewin -d1 hbh.dsk`
+  `Applewin -d1 loresrescue.dsk`
 - **Others:** [MAME](https://www.mamedev.org/),
   [Virtual ][](https://www.virtualii.com/) (macOS) and online emulators
   such as [Apple2js](https://www.scullinsteel.com/apple2/).
 
 ### On real hardware
 
-Get `hbh.dsk` onto your Apple II any of these ways, then boot it:
+Get `loresrescue.dsk` onto your Apple II any of these ways, then boot it:
 
 - **Floppy disk:** write the image to a real 5.25" disk with
   [ADTPro](https://adtpro.com/) over a serial or audio cable.
 - **Floppy or hard disk emulators:** Floppy Emu, BMOW, CFFA3000,
   MicroDrive/Turbo and similar devices can boot `.dsk` images directly.
-- **Existing ProDOS volume:** copy the `HBH.SYSTEM` file to it and run it
-  from your program launcher or with `-HBH.SYSTEM` from BASIC.SYSTEM.
+- **Existing ProDOS volume:** copy the `RESCUE.SYSTEM` file to it and run it
+  from your program launcher or with `-RESCUE.SYSTEM` from BASIC.SYSTEM.
 
 ## Building from source
 
@@ -153,7 +155,7 @@ build.bat
 
 This converts the images in `images/` to `build/*.asm`, packs the levels
 (run-length encoded, so they all fit inside the program), assembles
-`src/game.asm`, writes the disk image to `disk/hbh.dsk` and starts
+`src/game.asm`, writes the disk image to `disk/loresrescue.dsk` and starts
 AppleWin.
 
 ## Making levels

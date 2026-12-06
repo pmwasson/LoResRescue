@@ -39,29 +39,29 @@ python3 ..\scripts\imageConvert.py --rect 0 0 64 8 --label yellowBoulder ..\imag
 cl65 -I ..\src --asm-include-dir ..\build -t apple2 ..\src\levels.asm -o levels.bin -C ..\src\levels.cfg || exit
 python3 ..\scripts\packLevels.py levels.bin >  ..\build\levelsPacked.asm  || exit
 
-:: Half Byte Hero
+:: Lo-Res Rescue
 ca65 -I ..\src -I ..\build -t apple2 ..\src\game.asm -l game.dis -o ..\build\game.o || exit
-cl65 -I ..\src --asm-include-dir ..\build -t apple2 -u __EXEHDR__ ..\src\game.asm apple2.lib  -o hbh.apple2 -C ..\src\start2000.cfg || exit
+cl65 -I ..\src --asm-include-dir ..\build -t apple2 -u __EXEHDR__ ..\src\game.asm apple2.lib  -o loresrescue.apple2 -C ..\src\start2000.cfg || exit
 
 ::---------------------------------------------------------------------------
 :: Build disk
 ::---------------------------------------------------------------------------
 
 :: Start with a blank prodos disk
-copy ..\disk\template_prodos.dsk hbh.dsk  || exit
+copy ..\disk\template_prodos.dsk loresrescue.dsk  || exit
 
-ac-windows -as hbh.dsk hbh.system sys < hbh.apple2    || exit
+ac-windows -as loresrescue.dsk rescue.system sys < loresrescue.apple2    || exit
 
 
 :: Throw on basic
-ac-windows -p   hbh.dsk basic.system sys < ..\disk\BASIC.SYSTEM  || exit
+ac-windows -p   loresrescue.dsk basic.system sys < ..\disk\BASIC.SYSTEM  || exit
 
 :: Copy results out of the build directory
-copy hbh.dsk ..\disk || exit
+copy loresrescue.dsk ..\disk || exit
 
 ::---------------------------------------------------------------------------
 :: Test on emulator
 ::---------------------------------------------------------------------------
 
-Applewin -no-printscreen-dlg -d1 hbh.dsk
+Applewin -no-printscreen-dlg -d1 loresrescue.dsk
 

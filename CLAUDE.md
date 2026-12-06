@@ -1,4 +1,4 @@
-# HalfByteHero — notes for Claude
+# Lo-Res Rescue (A Half Byte Hero adventure starring Nibble) — notes for Claude
 
 An Apple II full-screen lo-res (40×48) side-scrolling platformer written in
 6502 assembly (ca65 / cc65), built on Windows. Levels are drawn as PNGs
@@ -25,15 +25,16 @@ planned, so the player must not follow the friend out.
 ## Building
 
 - `src\build.bat` (run from `src`) converts the images, assembles, builds
-  `disk\hbh.dsk` and launches AppleWin.
+  `disk\loresrescue.dsk` and launches AppleWin.
 - To just check that it assembles, from `build\`:
-  `cmd /c "cl65 -I ..\src --asm-include-dir ..\build -t apple2 -u __EXEHDR__ ..\src\game.asm apple2.lib -o hbh.apple2 -C ..\src\start2000.cfg"`
+  `cmd /c "cl65 -I ..\src --asm-include-dir ..\build -t apple2 -u __EXEHDR__ ..\src\game.asm apple2.lib -o loresrescue.apple2 -C ..\src\start2000.cfg"`
   It includes `build\levelsPacked.asm`, so after a level change first
   rebuild that: `cl65 -I ..\src --asm-include-dir ..\build -t apple2
   ..\src\levels.asm -o levels.bin -C ..\src\levels.cfg`, then
   `python3 ..\scripts\packLevels.py levels.bin > levelsPacked.asm`
   (through `cmd /c`).
-- Single system file: the disk gets only `HBH.SYSTEM` (and BASIC.SYSTEM).
+- Single system file: the disk gets only `RESCUE.SYSTEM` (and BASIC.SYSTEM);
+  volume `/LORES.RESCUE` (set in `template_prodos.dsk` with `ac -n`).
   `template_prodos.dsk` holds only PRODOS (its old empty `DATA`
   directory was removed).
 - Run conversions through `cmd /c` with `>`: PowerShell's `>` writes a BOM
@@ -109,7 +110,7 @@ planned, so the player must not follow the friend out.
 - **Vsync:** IIe, IIc and IIgs (detected in `initMachine`). The II+ is
   deliberately not supported.
 - **64K IIe or newer.** `main`: `checkMachine` (ProDOS `MACHID` bit 7 =
-  0 → II/II+: "HALF BYTE HERO REQUIRES AN APPLE IIE OR NEWER." in
+  0 → II/II+: "LO-RES RESCUE REQUIRES AN APPLE IIE OR NEWER." in
   uppercase, then "PRESS ANY KEY TO EXIT" (`pressKeyToExit`) and `quit`;
   printed with `inlinePrint` from `inline_print.asm`), `initMachine`,
   `detectJoystick`, `gameStart`. (Commit a7351ab had the levels in aux
