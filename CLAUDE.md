@@ -89,7 +89,11 @@ planned, so the player must not follow the friend out.
   (20) unless the level is locked. Not drawn if off screen.
   `playerMinX` (0 = none): `playerMoveX` treats moving left of that
   column as a wall (no level uses it now: blue_boss's limit was
-  removed); `startLevel` clears it.
+  removed); `startLevel` clears it. On a locked screen (`levelScroll` ≠
+  $FF) its edges are walls too: `playerMoveX` won't enter a column
+  outside `levelScroll`..+39 (author's request, for every locked level).
+  `playerHold` bit 7 (a handler holds Nibble in the air: `playerUpdate`
+  does nothing; `startLevel` clears it; the purple boss's sink).
 - **Scrolling:** `scrollOffset = playerXHi − 20`, or the fixed
   `levelScroll` column on a locked level (`followColumn`). Camera pans
   for handlers: `panCamera` (A = left column) slides one column every
@@ -262,24 +266,25 @@ planned, so the player must not follow the friend out.
 - **Friend colors per world** (`FRIEND_*_WORLD`, used by the title, warp
   and boss tables; need not match the world): green = aqua $E, blue =
   orange $9, purple = pink $B, yellow = light blue $7 (was yellow: the yellow boss's
-  checkpoint and sparkles are yellow). Title/warp order
-  left to right: green, blue, purple, yellow world.
+  checkpoint and sparkles are yellow). Title and warp order left to
+  right: blue, green, purple, yellow world (blue and green swapped: the
+  author finds blue easier).
 - **Warp scene** (`warpEvents`, timer 1): only the first time level_warp
-  starts in a game (`warpVisited` bit 7), the 4 friends (title colors and
-  order) appear on `WARP_FRIEND_Y`=35 at columns 5/15/25/35 above the
+  starts in a game (`warpVisited` bit 7), the 4 friends (in hole order) appear on `WARP_FRIEND_Y`=35 at columns 5/15/25/35 above the
   4-wide holes (3–6, 13–16, 23–26, 33–36), stand `WARP_FALL_DELAY`=30
   ticks (1/2 s), then fall (`FRIEND_FALL`, gone below row 47).
   `EVT_FALL_OFF` (`warpFallOff`) picks the next level by column:
-  0–9 green_1, 10–19 blue_1, 20–29 purple_1, 30+ yellow_1 (`warpLevel`,
+  0–9 blue_1, 10–19 green_1, 20–29 purple_1, 30+ yellow_1 (blue and
+  green swapped, art too: the dark blue / dark green specks by each hole
+  and in its off-screen fill) (`warpLevel`,
   `WARP_HOLE_WIDTH`=10), with `SND_LEVEL`. The `LEVEL_*` constants
   (`LEVEL_GREEN_1`, …) are the `.enum` in `levelDefs.asm`.
 - **levelNext** (with `levelHandlerLo/Hi` just before the page-aligned
   `lineOffset` table, so they fill its padding; one entry per level, asserted):
   the level `advanceLevel` goes to (falling off by default, the Space
   cheat). green_1 → green_2 → green_3 → green_boss; blue_1 → blue_2 → blue_3 →
-  blue_boss; purple_1 → purple_2; yellow_1 → yellow_boss; bosses → warp;
-  purple_2 → warp for now (no boss yet, so its hole stays open: only
-  bosses set `bossesDefeated`; the yellow boss doesn't set it yet either).
+  blue_boss; purple_1 → purple_2 → purple_boss; yellow_1 → yellow_boss;
+  bosses → warp.
 - **Ghosts** (`ghostEvents`, the handler of level_blue_2 and
   level_blue_3): timed color swaps, one row per switch in the shared
   `ghost*` tables (`ghostLevel` = levelId, `ghostSwitchX` = the switch's
@@ -316,7 +321,7 @@ planned, so the player must not follow the friend out.
   the end, then re-armed; presses meanwhile are ignored. `ghostStepsLeft`
   counts timer steps (seconds + `GHOST_QUICK_STEPS` − 1). `EVT_LEVEL_START` re-arms.
 - **Beaten worlds:** `bossesDefeated` (`DEFEATED_GREEN/BLUE/PURPLE/YELLOW`
-  = $01/$02/$04/$08, hole order, `warpHoleBit`); set only when a boss's
+  = $01/$02/$04/$08 per world; `warpHoleBit` = each hole's bit); set only when a boss's
   outro is over (author's choice: the friend has run off, the controls
   come back: `bossFriendStep` green, `blueFriendStep` blue), so the Space
   cheat never counts. Each warp start fills every beaten hole: `copyArea` of its 10
@@ -371,13 +376,13 @@ planned, so the player must not follow the friend out.
   emulator against levels.bin) → reset queue/timers, pick handler →
   `initObjects` → player start → `playerInit` → post
   `EVT_LEVEL_START`.
-- Order (= ids 0–13): 0 `level0` (title page), 1 `level_warp` (pick a
+- Order (= ids 0–14): 0 `level0` (title page), 1 `level_warp` (pick a
   world), 2 `level_blue_1`, 3 `level_purple_1`, 4 `level_green_1`,
   5 `level_green_2`, 6 `level_yellow_1`, 7 `level_green_boss`,
   8 `level_blue_2`, 9 `level_blue_3`, 10 `level_blue_boss`,
   11 `level_purple_2` (the author's, in progress), 12
   `level_yellow_boss`, 13 `level_green_3` (the author's geyser test, in
-  progress) (appended; play order comes from `levelNext`). Procs are
+  progress), 14 `level_purple_boss` (appended; play order comes from `levelNext`). Procs are
   `level0Data`, `levelWarpData`, `levelBlue1Data`, … Worlds: each has a
   friend whose color matches the world, 2–4 levels + a boss (planned).
   The boss level's dark green spike color is intentional.
@@ -527,27 +532,67 @@ planned, so the player must not follow the friend out.
   tune, roll at its end), idle death, start respawn (intro, no tune),
   checkpoint respawn (boulder at 112 for Nibble at 128), passing kills,
   the ending through to the warp with the yellow bit set and the plug.
-- **Purple boss plan** (discussed, not built; purple = the moving
-  platform world): a skull whose jaws slowly close as he bites; Nibble
-  crosses the mouth over the teeth before they close (author's idea).
-  Moving platforms only outside the skull (author's choice): platforms
-  draw along their paths and don't know about boss art, so none may be
-  in the jaws' reach. Engine fit: jaw steps = `copyArea` from an off
-  screen copy (2 rows a step: whole bytes; 1 would need a second,
-  shifted copy), reopening = the same backwards; new: after a jaw step,
-  Nibble inside a solid pixel = `DEATH_CRUSH`. The teeth are plain solid
-  rock, not deadly to touch (author: hard enough without; only being
-  crushed kills). Proposed, not decided: 3 rounds alternating sides (a
-  switch at each end, faster each time), upper jaw only or both, the
-  pink friend caged in an eye socket.
-  Alternative the author may also draw, to compare: the Crusher, a giant
-  purple stone face/piston at the top of a locked screen that flashes,
-  slams down a set distance and slowly rises; Nibble rides platforms
-  between safe pockets to switches that jam it (reach shrinks / a pocket
-  opens), 3 presses. Same engine pieces: `copyArea` frames in byte steps,
-  the crush check after a step, a ghost row as the switch cooldown, the
-  blue boss's script/outro pattern; its reach must also stay clear of
-  every platform path.
+- **level_purple_boss** (id 14, `purpleBossEvents`; the skull, the
+  author's art and design; builds, run in a 6502 emulator, untested in
+  AppleWin). Locked screen 0–39 (lock L middle column 20), start (18,0).
+  Yellow skull with brown outlines (brown specks in the lower jaw, the
+  same in all frames); its jaw has 3 frames in the PNG: closed in place
+  (columns 2–36, top row 6; walls at columns 0 and 39, the geyser at 37), 2-up at +47 columns and
+  3-up at +87 (the upper jaw 2 / 3 rows higher; checked: the rest is
+  identical). `scripts/diffFrames.py` (run by build.bat) writes
+  `build\purpleJaw.asm`: straight-line `lda #v` / `sta background+off`
+  routines that store only the bytes that change (`pbJawOpen` closed→2-up
+  and `pbJawShut` back: 279 bytes, ~1.1K cycles; `pbJawUp3` / `pbJawDown2`
+  2-up↔3-up: 183), only for pixels that are skull colors (8, 13) in some
+  frame, so the switch frame inside the window is untouched; the
+  background must show the frame the routine starts from. `pbJawTo` steps
+  the jaw (3 → closed via 2-up), thunk (crack for the chomp), then fixes
+  Nibble: rising lifts him (riding the top, up to 3 rows), 3→2 pushes him
+  down a row (the art always leaves room), the chomp crushes him in the
+  mouth (`DEATH_CRUSH`). Intro: locked; once Nibble lands, the glowing
+  eyes light up (the eye sprite), 30 ticks, `TUNE_BOSS`, at its end the
+  eyes go off and the controls unlock (the jaw opening in the intro was
+  dropped once the jaw opened at random in the fight; author's request). Switches (by objX): lower (1,34) and upper (36,1),
+  both gray in the intro. While the lower one is armed the jaw opens and
+  shuts at random (`PB_IDLE_MIN` 90 + random & $7F ticks, open
+  `PB_IDLE_OPEN` 30; lifts a rider, crushes in the mouth; author's idea;
+  phase IDLE_OPEN, a lower press then starts the pattern from 2-up).
+  Lower (armed = its aqua) → the upper armed
+  (aqua, lower gray) and the jaw pattern: 2-up `pbLong`, 3-up `pbUp3Min`
+  + random & $0F, 2-up long, 3-up, 2-up `pbShort`, chomp (tables per
+  round, faster each hit: 100/84/70, 40/34/28, 20/17/14 ticks), so
+  Nibble crosses the mouth to the geyser (37,37, dark blue elevator to
+  row 6) and jumps off its top into the upper switch. After the chomp the
+  upper switch stays armed `PB_ARM_TICKS` 270 (4.5 s, ~2 geyser cycles,
+  the same every round; author's choice), then it goes gray and the lower
+  one is armed again (`SND_CLUNK`); the lower one is ignored while the
+  upper is armed. Upper pressed = a hit (the jaw chomps shut if open):
+  the lake dries (`swapColorRect` dark blue → gray, columns 2–35, rows
+  37–39, 40–42, 43–44), `SND_CRUMBLE`, and the glowing eyes flash 4 times
+  (sprite 0 from the off-screen art at (60,42) 17×6, the orange on rows
+  43–46, black transparent, drawn at (12, 14 − the jaw's rise) so it
+  stays in the sockets; `PB_EYE_TIMER` 4, 6 ticks each way; a sprite, so
+  the background and the jaw code are untouched). Third hit: lock, `playerHold`, the
+  lower switch removed (erased, `OBJ_NONE`; author's request), the lower
+  jaw (6–33 × 36–39) yellow → gray (part of the dry lake bed), once the eyes are done the skull
+  above it sinks (`shiftAreaDown` columns 2–36, rows 6–35, 15 steps of 6
+  ticks, `playBubble`), Nibble falls, the cage (light blue bars 34–38 ×
+  42–45) → black and its way out (39,45) opened, `SND_SWITCH`, 60,
+  `TUNE_TITLE`, its end + 60, the pink friend (stands in the cage at
+  (36,45): only 3 rows tall, so no hops) cheers and runs off right, (39,45)
+  plugged purple, `DEFEATED_PURPLE`, the light blue path inside the left
+  wall (columns 1–4, rows 34–47) → black, `geyserStop`, unlock; falling
+  off → warp.
+  Column 0 is wall (the author's), and the switch frame's light blue
+  left at (0,34–35) stops Nibble walking left over the hole.
+  Timers: 0 tune, 1 script (`pbPhase`: WAIT, OPEN, SHUT, FIGHT, PATTERN,
+  SINK, SONG, CHEER, DONE, IDLE_OPEN), 2 the upper switch's time, 3
+  friend steps, 4 the eyes. The jaw window (`diffFrames.py --window`) and
+  the sink are columns 2–36: keep column 1 and the geyser's column out.
+  Emulator test: intro (lift, frames), the pattern (each frame checked
+  against the PNG), lower ignored while armed, time-out, chomp crush,
+  push down, lift, 3 hits (lake), the outro to the end, the exit to the
+  warp, the right edge wall.
 - **Color conventions** (author's, all worlds except yellow): moving
   platforms light blue, checkpoints yellow, crumbling ledges orange,
   switches aqua (gray when inactive, set by code), drips = the spike color (poison). Spike colors: blue and
@@ -568,6 +613,13 @@ planned, so the player must not follow the friend out.
   commit a7351ab) or LZ packing.
 
 ## Level PNG format (scripts/imageConvert.py --level)
+
+**Aseprite sources:** some PNGs are exported from layered `.ase` files
+(not in the build): `images\level0.ase` (→ `level0.png`,
+`level0_hole1..3.png`) and `images\level_purple_boss.ase` (→
+`level_purple_boss.png`). Whenever reading or converting one of those
+PNGs, compare modification times and warn the author if the `.ase` is
+newer than its PNG (an edit not exported yet; author's request).
 
 Drawn in Aseprite. 128×48 indexed PNG, 19-entry palette: 0–15 the lo-res colors in Apple
 order, 16 MARK chartreuse (128,255,0), 17 PATH cyan (0,255,255),
@@ -678,13 +730,16 @@ platforms; tested).
   `objMin` + geyserFall[|k−T|] (fast at the bottom, hanging at the top;
   a 20-row path is ~58 ticks in the air). Waits `GEYSER_WAIT` (=
   `DRIP_WAIT`, 60) between shots, staggered like drips (`staggerTimer`),
-  a bubble (`SND_BUBBLE`, random pitch) on launch if on screen and idle,
+  a bubble (`SND_BUBBLE`, random pitch) on launch if on screen and idle
+  (the author loves it in the purple boss),
   skipped while the controls are locked. Drawn incrementally (only the
   rows the top moves through; the bottom pixel is never erased, so a
   pool stays whole). Spike color: kills like spikes, and rising into the
   player kills (`DEATH_SPIKE`). Other colors: an elevator: rising into
   the player lifts them a row per row (`geyserHit`; `DEATH_CRUSH` if
-  that row is solid). Emulator test: 20-row elevator rides to the row
+  that row is solid). `geyserStop` bit 7 (global; `startLevel` clears
+  it): each geyser becomes `OBJ_NONE` once back at the bottom, so no
+  column is left standing (set by the purple boss's outro). Emulator test: 20-row elevator rides to the row
   above its path and lands once; rock added above crushes; a lava one
   kills.
 - **Bullet:** invisible until the timer hits `BULLET_WAIT=120`, then moves a

@@ -18,6 +18,8 @@ python3 ..\scripts\imageConvert.py --level --id 10 ..\images\level_blue_boss.png
 python3 ..\scripts\imageConvert.py --level --id 11 ..\images\level_purple_2.png level_purple_2.png >  ..\build\level_purple_2.asm  || exit
 python3 ..\scripts\imageConvert.py --level --id 12 ..\images\level_yellow_boss.png level_yellow_boss.png >  ..\build\level_yellow_boss.asm  || exit
 python3 ..\scripts\imageConvert.py --level --id 13 ..\images\level_green_3.png level_green_3.png >  ..\build\level_green_3.asm  || exit
+python3 ..\scripts\imageConvert.py --level --id 14 ..\images\level_purple_boss.png level_purple_boss.png >  ..\build\level_purple_boss.asm  || exit
+python3 ..\scripts\diffFrames.py ..\images\level_purple_boss.png --window 2 2 35 38 --colors 8,13 --frame closed 0 --frame up2 47 --frame up3 87 --step pbJawOpen closed up2 --step pbJawShut up2 closed --step pbJawUp3 up2 up3 --step pbJawDown2 up3 up2 > ..\build\purpleJaw.asm  || exit
 
 :: Title animation frames (copies of level0 with the hole opening): --rect X Y W H
 :: grabs the part that changed from the frame before (Y and H even) for copyRect

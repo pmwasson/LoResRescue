@@ -1491,6 +1491,8 @@ falling:
     sta     bumpHead
     bit     playerActive
     bpl     clear
+    bit     playerHold          ; held in the air by a handler: no moves
+    bmi     done
 
     jsr     playerUpdateVX
     jsr     playerMoveX
@@ -1610,6 +1612,16 @@ pos:
     beq     commit              ; same column, nothing to check
 
     tax
+    lda     levelScroll         ; a locked screen: its edges are walls
+    cmp     #$FF
+    beq     notLocked
+    txa
+    sec
+    sbc     levelScroll
+    and     #LEVEL_WIDTH-1
+    cmp     #40
+    bcs     blocked
+notLocked:
     bit     playerVX
     bpl     notLimit            ; moving right
     cpx     playerMinX          ; left of the limit (a boss): like a wall
@@ -2531,6 +2543,15 @@ found:
 
 .proc   updateGeyser
 
+    bit     geyserStop          ; stopping: gone once back at the bottom
+    bpl     :+                  ;   (no column left standing)
+    lda     objDir,x
+    cmp     #GEYSER_WAIT
+    bcs     :+                  ; (in flight: finish it)
+    lda     #OBJ_NONE
+    sta     objType,x
+    rts
+:
     inc     objDir,x
     lda     objDir,x
     sec
@@ -3294,6 +3315,8 @@ timers:
     sta     friendCount         ; no friends
     sta     friendStopHops
     sta     playerMinX          ; no left limit
+    sta     playerHold          ; not held
+    sta     geyserStop          ; geysers run
     ldx     #REGION_COUNT-1     ; regions off
 regions:
     sta     regionOn,x
@@ -6677,6 +6700,710 @@ done:
 .endproc
 
 ;-----------------------------------------------------------------------------
+; purpleBossEvents (level_purple_boss): the skull
+;
+; Locked screen 0..39. The skull's jaw has 3 frames, in place and off
+; screen in the level art: closed (in place), 2-up (+47 columns, the upper
+; jaw 2 rows higher) and 3-up (+87, 3 rows); the generated routines in
+; purpleJaw.asm (scripts/diffFrames.py) store just the bytes that change
+; between them (pbJawOpen closed -> 2-up, pbJawShut back, pbJawUp3 2-up ->
+; 3-up, pbJawDown2 back). pbJawTo moves the jaw, then fixes Nibble: a
+; rising skull lifts him (riding on top), 3 -> 2 pushes him down a row
+; (the art always leaves room: no crush), the chomp crushes him if he's
+; in the mouth.
+;
+; Intro: Nibble falls in; once he lands the jaw opens and shuts, then
+; TUNE_BOSS, the controls come back at its end. Fight: the lower switch
+; (left, armed: its color) opens the jaw and arms the upper switch (top
+; right, reached by riding the geyser up and jumping); the jaw runs the
+; warning pattern 2-up (long), 3-up (short, random), 2-up (long), 3-up,
+; 2-up (short), chomp (faster each round), so Nibble crosses the mouth to
+; the geyser in time. After the chomp the upper switch stays armed for
+; PB_ARM_TICKS, then goes gray and the lower switch is armed again; the
+; lower switch is ignored while the upper one is armed. Pressing the
+; upper switch is a hit (the jaw chomps shut if it's open): the lake dries
+; a little (dark blue -> gray, 3 rows, 3 rows, 2 rows). The third: lock,
+; Nibble hangs in the air (playerHold), the lower switch is removed, the
+; lower jaw turns gray (part of the dry lake bed), the rest of the skull
+; sinks into it, Nibble falls, the cage opens, the title tune, the friend
+; cheers and runs off right (then plugged), DEFEATED_PURPLE, the light
+; blue path down the left edge opens (fall off -> warp), unlock.
+;-----------------------------------------------------------------------------
+
+PB_SCRIPT_TIMER     = 1         ; intro, jaw pattern, outro
+PB_ARM_TIMER        = 2         ; upper switch armed after the chomp
+PB_FRIEND_TIMER     = 3         ; friend steps
+PB_EYE_TIMER        = 4         ; the eyes flashing
+
+PB_PHASE_WAIT       = 0         ; pbPhase: intro, Nibble falling
+                                ;   (1 unused: was the intro's open jaw)
+PB_PHASE_SHUT       = 2         ;   intro: landed, eyes on, then TUNE_BOSS
+                                ;     (its end: eyes off, fight)
+PB_PHASE_FIGHT      = 3         ;   jaw closed, waiting for a switch
+PB_PHASE_PATTERN    = 4         ;   jaw running its pattern
+PB_PHASE_SINK       = 5         ;   beaten: sinking
+PB_PHASE_SONG       = 6         ;   sunk: pause, then the title tune
+PB_PHASE_CHEER      = 7         ;   tune over: pause, friend cheers, runs
+PB_PHASE_DONE       = 8         ;   friend gone, controls back
+PB_PHASE_IDLE_OPEN  = 9         ;   fight, lower switch armed: a random
+                                ;     open and shut, about to shut
+
+PB_JAW_CLOSED       = 0         ; pbJaw
+PB_JAW_UP2          = 2
+PB_JAW_UP3          = 3
+
+PB_LOWER_X          = 1         ; switches (by objX): lower, upper
+PB_UPPER_X          = 36
+PB_ARM_TICKS        = 270       ; upper switch armed after the chomp (4.5 s,
+                                ;   about 2 geyser cycles; never faster)
+PB_SONG_DELAY       = 30        ; intro: landing (eyes on) to TUNE_BOSS
+PB_UP3_RANDOM       = $0F       ; 3-up: pbUp3Min + (random & RANDOM)
+PB_IDLE_MIN         = 90        ; lower switch armed: open and shut every
+PB_IDLE_RANDOM      = $7F       ;   MIN + (random & RANDOM) ticks (author's
+PB_IDLE_OPEN        = 30        ;   idea), open this long
+PB_HITS             = 3
+
+PB_LAKE_COLOR       = $2        ; dark blue -> gray, per hit
+PB_DRY_COLOR        = $5
+PB_LAKE_X           = 2
+PB_LAKE_W           = 34
+PB_JAW_COLOR        = $D        ; lower jaw (rows 36..39) -> gray at the end
+PB_JAW_X            = 6
+PB_JAW_Y            = 36
+PB_JAW_W            = 28
+PB_JAW_H            = 4
+PB_SINK_X           = 2         ; the closed skull above the lower jaw
+PB_SINK_Y           = 6         ;   (columns 2..36: the geyser is at 37)
+PB_SINK_W           = 35
+PB_SINK_H           = 30
+PB_SINK_STEPS       = PB_SINK_H / 2
+PB_SINK_TICKS       = 6
+PB_OUTRO_DELAY      = 60
+PB_CAGE_X           = 34        ; light blue cage bars (34..38, rows 42..45;
+PB_CAGE_Y           = 42        ;   the floor, row 46, stays)
+PB_CAGE_W           = 5
+PB_CAGE_H           = 4
+PB_CAGE_COLOR       = $7
+PB_FRIEND_X         = 36        ; in the cage
+PB_FRIEND_Y         = 45
+PB_EXIT_X           = 39        ; the friend's way out (right edge)
+PB_EXIT_Y           = 45
+PB_WALL_COLOR       = $3
+PB_EYES             = 0         ; sprite: the glowing eyes (off screen art,
+PB_EYES_SRC_X       = 60        ;   orange on black: transparent), over the
+PB_EYES_SRC_Y       = 42        ;   closed skull's sockets at PB_EYES_X/Y
+PB_EYES_W           = 17        ;   (rows up as the jaw opens); 6 rows: the
+PB_EYES_H           = 6         ;   art is on rows 43..46
+PB_EYES_X           = 12
+PB_EYES_Y           = 14
+PB_EYE_FLASHES      = 4         ; on / off this many times on a hit
+PB_EYE_TICKS        = 6         ;   ticks each way
+PB_EYE_TIME         = PB_EYE_FLASHES * 2 * PB_EYE_TICKS
+PB_PATH_X           = 1         ; Nibble's way out: the light blue path
+PB_PATH_Y           = 34        ;   inside the left wall -> black (column 0
+PB_PATH_W           = 4         ;   stays: the switch frame's light blue
+PB_PATH_H           = 14        ;   there stops him over the hole)
+
+.assert (PB_SINK_Y & 1) = 0 && (PB_SINK_H & 1) = 0, error, "the sink is in byte rows"
+
+.proc   purpleBossEvents
+    cmp     #EVT_LEVEL_START
+    bne     notStart
+    jmp     pbStart             ; tail call
+notStart:
+    cmp     #EVT_TIMER
+    bne     notTimer
+    cpx     #PB_SCRIPT_TIMER
+    bne     :+
+    jmp     pbScriptStep        ; tail call
+:
+    cpx     #PB_ARM_TIMER
+    bne     :+
+    jmp     pbArmOver           ; tail call
+:
+    cpx     #PB_FRIEND_TIMER
+    bne     :+
+    jmp     pbFriendStep        ; tail call
+:
+    cpx     #PB_EYE_TIMER
+    bne     default             ; (0 tune: A = EVT_TIMER)
+    jmp     pbEyeStep           ; tail call
+notTimer:
+    cmp     #EVT_SWITCH
+    bne     notSwitch
+    jmp     pbSwitch            ; tail call
+notSwitch:
+    cmp     #EVT_TUNE_END
+    bne     default
+    cpx     #TUNE_BOSS
+    bne     :+
+    lda     #PB_PHASE_FIGHT     ; intro song over: eyes off, fight
+    sta     pbPhase
+    lda     #SPRITE_HIDDEN
+    sta     spriteY+PB_EYES
+    jsr     unlockInput
+    jmp     pbLightLower        ; tail call (and the idle chomps)
+:
+    cpx     #TUNE_TITLE
+    bne     default
+    lda     #PB_PHASE_CHEER     ; outro tune over: pause, then cheer
+    sta     pbPhase
+    lda     #PB_OUTRO_DELAY
+    jmp     pbScriptTimer       ; tail call
+default:
+    jmp     defaultEventHandler ; tail call
+.endproc
+
+; EVT_LEVEL_START: lock, both switches gray, the caged friend, wait for
+; Nibble to land
+.proc   pbStart
+    jsr     lockInput
+    lda     #0
+    sta     pbPhase             ; PB_PHASE_WAIT
+    sta     pbJaw               ; PB_JAW_CLOSED (the art as drawn)
+    sta     pbHits
+    sta     pbUpperArmed
+    jsr     pbFindSwitches
+    ldx     pbLowerObj
+    jsr     switchOff
+    ldx     pbUpperObj
+    jsr     switchOff
+    ldx     #PB_FRIEND_X
+    ldy     #PB_FRIEND_Y
+    lda     #FRIEND_PURPLE_WORLD
+    jsr     addFriend
+    lda     #FRIEND_STAND       ; the cage is only 3 rows tall: no hops
+    sta     friendState,x
+    ldx     #PB_EYES            ; the eyes (hidden: startLevel)
+    lda     #PB_EYES_X
+    sta     spriteX,x
+    lda     #PB_EYES_SRC_X
+    sta     spriteSrcX,x
+    lda     #PB_EYES_SRC_Y
+    sta     spriteSrcY,x
+    lda     #PB_EYES_W
+    sta     spriteW,x
+    lda     #PB_EYES_H
+    sta     spriteH,x
+    lda     #FRIEND_TICKS
+    ldx     #PB_FRIEND_TIMER
+    ldy     #0
+    jsr     startTimer
+    lda     #1
+    jmp     pbScriptTimer       ; tail call: look for the landing
+.endproc
+
+; pbLowerObj / pbUpperObj = the switch objects (by objX)
+.proc   pbFindSwitches
+    ldx     objCount
+loop:
+    dex
+    bmi     done
+    lda     objType,x
+    cmp     #OBJ_SWITCH
+    bne     loop
+    lda     objX,x
+    cmp     #PB_LOWER_X
+    bne     :+
+    stx     pbLowerObj
+:
+    cmp     #PB_UPPER_X
+    bne     loop
+    stx     pbUpperObj
+    jmp     loop
+done:
+    rts
+.endproc
+
+; Lower switch armed, upper off, and the jaw's idle open and shut
+; scheduled (a random wait)
+.proc   pbLightLower
+    ldx     pbLowerObj
+    jsr     switchOn
+    ldx     pbUpperObj
+    jsr     switchOff
+    ; fall through
+.endproc
+
+.proc   pbScheduleIdle
+    jsr     random
+    and     #PB_IDLE_RANDOM
+    clc
+    adc     #PB_IDLE_MIN
+    jmp     pbScriptTimer       ; tail call
+.endproc
+
+.proc   pbScriptTimer
+    ldx     #PB_SCRIPT_TIMER
+    ldy     #0
+    jmp     startTimer          ; tail call
+.endproc
+
+; PB_SCRIPT_TIMER: the next step of pbPhase
+.proc   pbScriptStep
+    lda     pbPhase
+    bne     notWait
+    bit     playerFlags         ; intro: Nibble landed yet?
+    bmi     landed
+    lda     #1
+    jmp     pbScriptTimer       ; tail call: look again next tick
+landed:
+    lda     #PB_PHASE_SHUT      ; the eyes light up (author's request),
+    sta     pbPhase             ;   then his song
+    lda     #PB_EYES_Y          ; (jaw closed)
+    sta     spriteY+PB_EYES
+    lda     #PB_SONG_DELAY
+    jmp     pbScriptTimer       ; tail call
+notWait:
+    cmp     #PB_PHASE_SHUT
+    bne     notShut
+    lda     #TUNE_BOSS          ; his song (the fight starts when it ends)
+    jmp     playTune            ; tail call
+notShut:
+    cmp     #PB_PHASE_FIGHT
+    bne     notFight
+    bit     pbUpperArmed        ; idle: open (lifting a rider) ...
+    bmi     done                ;   (not while the upper one is armed)
+    lda     #PB_PHASE_IDLE_OPEN
+    sta     pbPhase
+    lda     #PB_JAW_UP2
+    jsr     pbJawTo
+    lda     #PB_IDLE_OPEN
+    jmp     pbScriptTimer       ; tail call
+notFight:
+    cmp     #PB_PHASE_IDLE_OPEN
+    bne     notIdleOpen
+    lda     #PB_PHASE_FIGHT     ; ... and shut (crushing him in the mouth)
+    sta     pbPhase
+    lda     #PB_JAW_CLOSED
+    jsr     pbJawTo
+    jmp     pbScheduleIdle      ; tail call
+notIdleOpen:
+    cmp     #PB_PHASE_PATTERN
+    bne     notPattern
+    jmp     pbPatternStep       ; tail call
+notPattern:
+    cmp     #PB_PHASE_SINK
+    bne     notSink
+    jmp     pbSinkStep          ; tail call
+notSink:
+    cmp     #PB_PHASE_SONG
+    bne     notSong
+    lda     #TUNE_TITLE         ; sunk and waited: the happy title tune
+    jmp     playTune            ; tail call
+notSong:
+    cmp     #PB_PHASE_CHEER
+    bne     done
+    ldx     #0                  ; tune over and waited: cheer, run off
+    lda     #FRIEND_CHEER
+    sta     friendState,x
+    lda     #0
+    sta     friendHopPos,x
+done:
+    rts
+.endproc
+
+; The jaw pattern: step pbStep (0..PB_PATTERN_STEPS-1) moves the jaw to
+; pbPatFrame and waits pbPatDelay (PB_DELAY_*, by round); the last step
+; is the chomp, after which the upper switch's time starts
+PB_DELAY_LONG       = 0
+PB_DELAY_SHORT      = 1
+PB_DELAY_UP3        = 2
+pbPatFrame:     .byte   PB_JAW_UP3,     PB_JAW_UP2,     PB_JAW_UP3,     PB_JAW_UP2,     PB_JAW_CLOSED
+pbPatDelay:     .byte   PB_DELAY_UP3,   PB_DELAY_LONG,  PB_DELAY_UP3,   PB_DELAY_SHORT, 0
+PB_PATTERN_STEPS = * - pbPatDelay
+;                       round   1       2       3
+pbLong:         .byte           100,    84,     70      ; 2-up, the first two
+pbShort:        .byte           40,     34,     28      ; 2-up, the last
+pbUp3Min:       .byte           20,     17,     14      ; 3-up: + random & $0F
+.assert * - pbUp3Min = PB_HITS, error, "a pattern speed per round"
+
+.proc   pbPatternStep
+    ldx     pbStep
+    lda     pbPatFrame,x
+    jsr     pbJawTo
+    lda     pbJaw
+    bne     notChomp
+    lda     #PB_PHASE_FIGHT     ; chomped: the upper switch's time starts
+    sta     pbPhase
+    bit     pbUpperArmed
+    bpl     done
+    lda     #<PB_ARM_TICKS
+    ldx     #PB_ARM_TIMER
+    ldy     #>PB_ARM_TICKS
+    jmp     startTimer          ; tail call
+done:
+    rts
+notChomp:
+    ldx     pbStep
+    inc     pbStep
+    lda     pbPatDelay,x
+    ; fall through: wait the delay of kind A
+.endproc
+
+; Wait a pattern delay of kind A (PB_DELAY_*) at this round's speed
+.proc   pbPatternWait
+    ldx     pbHits
+    cmp     #PB_DELAY_SHORT
+    beq     short
+    bcs     up3
+    lda     pbLong,x
+    jmp     pbScriptTimer       ; tail call
+short:
+    lda     pbShort,x
+    jmp     pbScriptTimer       ; tail call
+up3:
+    jsr     random
+    and     #PB_UP3_RANDOM
+    ldx     pbHits
+    clc
+    adc     pbUp3Min,x
+    jmp     pbScriptTimer       ; tail call
+.endproc
+
+; Move the jaw to frame A (PB_JAW_*) from pbJaw, one step at a time (3 ->
+; closed goes through 2-up), with a thunk (a crack for the chomp), then
+; fix Nibble. Glowing eyes move with it
+.proc   pbJawTo
+    sta     pbJawTarget
+loop:
+    jsr     pbEyesPlace
+    lda     pbJaw
+    cmp     pbJawTarget
+    beq     done
+    cmp     #PB_JAW_UP2
+    beq     fromUp2
+    bcs     down2               ; 3-up -> 2-up
+    jsr     pbJawOpen           ; closed -> 2-up
+    lda     #PB_JAW_UP2
+    jsr     pbLift
+    jmp     loop
+down2:
+    jsr     pbJawDown2
+    lda     #PB_JAW_UP2
+    jsr     pbPushDown
+    jmp     loop
+fromUp2:
+    lda     pbJawTarget
+    beq     shut
+    jsr     pbJawUp3            ; 2-up -> 3-up
+    lda     #PB_JAW_UP3
+    jsr     pbLift
+    jmp     loop
+shut:
+    jsr     pbJawShut
+    lda     #PB_JAW_CLOSED
+    sta     pbJaw
+    lda     #SND_CRACK
+    jsr     playSound
+    jsr     pbInSolid           ; in the mouth: crushed
+    bcc     loop
+    lda     #DEATH_CRUSH
+    jsr     killPlayer
+    jmp     loop
+done:
+    rts
+.endproc
+
+; The skull rose to frame A: Nibble inside it (standing on top) is lifted
+; until he's clear (at most 3 rows), else crushed
+.proc   pbLift
+    sta     pbJaw
+    lda     #SND_BUMP
+    jsr     playSound
+    lda     #3
+    sta     pbTries
+loop:
+    jsr     pbInSolid
+    bcc     done
+    dec     pbTries
+    bmi     crush
+    dec     playerYHi
+    jmp     loop
+crush:
+    lda     #DEATH_CRUSH
+    jmp     killPlayer          ; tail call
+done:
+    rts
+.endproc
+
+; The upper jaw dropped a row to frame A: Nibble inside it is pushed down
+; a row (the art leaves room; crushed if not)
+.proc   pbPushDown
+    sta     pbJaw
+    lda     #SND_BUMP
+    jsr     playSound
+    jsr     pbInSolid
+    bcc     done
+    inc     playerYHi
+    jsr     pbInSolid
+    bcc     done
+    lda     #DEATH_CRUSH
+    jmp     killPlayer          ; tail call
+done:
+    rts
+.endproc
+
+; Carry set if Nibble is active and inside a solid pixel
+.proc   pbInSolid
+    bit     playerActive
+    bpl     no
+    ldx     playerXHi
+    ldy     playerYHi
+    jmp     isSolid             ; tail call
+no:
+    clc
+    rts
+.endproc
+
+; EVT_SWITCH (X = switch): the lower one, while the jaw is closed and the
+; upper one isn't armed, arms the upper one and starts the pattern; the
+; armed upper one is a hit. Others are ignored (no flash)
+.proc   pbSwitch
+    cpx     pbLowerObj
+    bne     notLower
+    lda     pbPhase
+    cmp     #PB_PHASE_IDLE_OPEN ; (open already: the pattern goes on from it)
+    beq     :+
+    cmp     #PB_PHASE_FIGHT
+    bne     ignore
+:
+    bit     pbUpperArmed
+    bmi     ignore
+    jsr     pressSwitch
+    ldx     pbLowerObj
+    jsr     switchOff
+    ldx     pbUpperObj
+    jsr     switchOn
+    lda     #$80
+    sta     pbUpperArmed
+    lda     #PB_PHASE_PATTERN
+    sta     pbPhase
+    lda     #0
+    sta     pbStep
+    lda     #PB_JAW_UP2         ; open: the pattern starts
+    jsr     pbJawTo
+    lda     #PB_DELAY_LONG
+    jmp     pbPatternWait       ; tail call
+notLower:
+    cpx     pbUpperObj
+    bne     ignore
+    bit     pbUpperArmed
+    bpl     ignore
+    jsr     pressSwitch
+    jmp     pbHit               ; tail call
+ignore:
+    rts
+.endproc
+
+; PB_ARM_TIMER: too late, the lower switch is armed again
+.proc   pbArmOver
+    bit     pbUpperArmed
+    bpl     done
+    lda     #0
+    sta     pbUpperArmed
+    lda     #SND_CLUNK
+    jsr     playSound
+    jmp     pbLightLower        ; tail call
+done:
+    rts
+.endproc
+
+; The upper switch pressed: a hit. The jaw chomps shut if it's open, the
+; lake dries a little; the third hit starts the outro
+.proc   pbHit
+    lda     #0
+    sta     pbUpperArmed
+    tay
+    ldx     #PB_ARM_TIMER       ; (A = 0) stop the timers
+    jsr     startTimer
+    lda     #0
+    tay
+    ldx     #PB_SCRIPT_TIMER
+    jsr     startTimer
+    lda     #PB_PHASE_FIGHT
+    sta     pbPhase
+    lda     #PB_JAW_CLOSED
+    jsr     pbJawTo
+    ldx     pbHits              ; the lake: the next rows go gray
+    lda     pbLakeY,x
+    sta     swapY
+    lda     pbLakeH,x
+    sta     swapH
+    lda     #PB_LAKE_X
+    sta     swapX
+    lda     #PB_LAKE_W
+    sta     swapW
+    lda     #PB_LAKE_COLOR
+    ldx     #PB_DRY_COLOR
+    jsr     swapColorRect
+    lda     #SND_CRUMBLE
+    jsr     playSound
+    lda     #PB_EYE_FLASHES * 2 ; the eyes flash
+    sta     pbEyeCount
+    jsr     pbEyeStep
+    inc     pbHits
+    lda     pbHits
+    cmp     #PB_HITS
+    bcs     beaten
+    jmp     pbLightLower        ; tail call
+beaten:
+    jsr     lockInput           ; the outro: Nibble hangs in the air
+    lda     #$80
+    sta     playerHold
+    ldx     pbUpperObj
+    jsr     switchOff
+    ldx     pbLowerObj          ; the lower switch goes (it would sink)
+    stx     objIndex
+    lda     levelBgColor
+    jsr     drawObjRow
+    lda     #OBJ_NONE
+    sta     objType,x
+    lda     #PB_JAW_X           ; the lower jaw: part of the dry lake bed
+    sta     swapX
+    lda     #PB_JAW_Y
+    sta     swapY
+    lda     #PB_JAW_W
+    sta     swapW
+    lda     #PB_JAW_H
+    sta     swapH
+    lda     #PB_JAW_COLOR
+    ldx     #PB_DRY_COLOR
+    jsr     swapColorRect
+    lda     #PB_PHASE_SINK      ; sinks once the eyes are done
+    sta     pbPhase
+    lda     #PB_SINK_STEPS
+    sta     pbStep
+    lda     #PB_EYE_TIME + PB_SINK_TICKS
+    jmp     pbScriptTimer       ; tail call
+.endproc
+
+; PB_EYE_TIMER (and the start of a flash): pbEyeCount steps, the eyes
+; shown on odd counts, hidden at the end
+.proc   pbEyeStep
+    lda     pbEyeCount
+    beq     done
+    dec     pbEyeCount
+    lda     pbEyeCount
+    lsr                         ; carry (odd) = shown this step
+    lda     #SPRITE_HIDDEN
+    bcc     :+
+    lda     #0                  ; (pbEyesPlace sets the row)
+:
+    sta     spriteY+PB_EYES
+    jsr     pbEyesPlace
+    lda     #PB_EYE_TICKS
+    ldx     #PB_EYE_TIMER
+    ldy     #0
+    jmp     startTimer          ; tail call
+done:
+    rts
+.endproc
+
+; The eyes, if shown, on the sockets of the jaw as it is
+.proc   pbEyesPlace
+    lda     spriteY+PB_EYES
+    cmp     #SPRITE_HIDDEN
+    beq     done
+    lda     #PB_EYES_Y
+    sec
+    sbc     pbJaw
+    sta     spriteY+PB_EYES
+done:
+    rts
+.endproc
+
+;                       hit     1       2       3
+pbLakeY:        .byte           37,     40,     43
+pbLakeH:        .byte           3,      3,      2
+.assert * - pbLakeH = PB_HITS, error, "a lake rectangle per hit"
+
+; PB_PHASE_SINK: the skull down a byte row into the lake bed, bubbling;
+; once gone Nibble falls, the cage opens
+.proc   pbSinkStep
+    lda     #PB_SINK_X
+    sta     areaDstX
+    lda     #PB_SINK_Y
+    sta     areaDstY
+    lda     #PB_SINK_W
+    sta     areaW
+    lda     #PB_SINK_H
+    sta     areaH
+    jsr     shiftAreaDown
+    jsr     playBubble
+    dec     pbStep
+    beq     sunk
+    lda     #PB_SINK_TICKS
+    jmp     pbScriptTimer       ; tail call
+sunk:
+    lda     #0                  ; Nibble falls
+    sta     playerHold
+    lda     #PB_CAGE_X          ; the cage opens
+    sta     swapX
+    lda     #PB_CAGE_Y
+    sta     swapY
+    lda     #PB_CAGE_W
+    sta     swapW
+    lda     #PB_CAGE_H
+    sta     swapH
+    lda     #PB_CAGE_COLOR
+    ldx     levelBgColor
+    jsr     swapColorRect
+    lda     levelBgColor        ; and its way out
+    ldx     #PB_EXIT_X
+    ldy     #PB_EXIT_Y
+    jsr     setPixel
+    lda     #SND_SWITCH
+    jsr     playSound
+    lda     #PB_PHASE_SONG
+    sta     pbPhase
+    lda     #PB_OUTRO_DELAY
+    jmp     pbScriptTimer       ; tail call
+.endproc
+
+; PB_FRIEND_TIMER: a friend step; once he has run off in the outro, the
+; purple world is beaten: plug his way out, open Nibble's (the light blue
+; path down the left edge), give the controls back
+.proc   pbFriendStep
+    lda     #FRIEND_TICKS
+    ldx     #PB_FRIEND_TIMER
+    ldy     #0
+    jsr     startTimer
+    jsr     updateFriends
+    bne     done
+    lda     pbPhase
+    cmp     #PB_PHASE_CHEER
+    bne     done
+    lda     #PB_PHASE_DONE
+    sta     pbPhase
+    lda     bossesDefeated      ; beaten: the warp's purple hole fills in
+    ora     #DEFEATED_PURPLE
+    sta     bossesDefeated
+    lda     #PB_WALL_COLOR
+    ldx     #PB_EXIT_X
+    ldy     #PB_EXIT_Y
+    jsr     setPixel
+    lda     #PB_PATH_X
+    sta     swapX
+    lda     #PB_PATH_Y
+    sta     swapY
+    lda     #PB_PATH_W
+    sta     swapW
+    lda     #PB_PATH_H
+    sta     swapH
+    lda     #PB_CAGE_COLOR      ; (light blue too)
+    ldx     levelBgColor
+    jsr     swapColorRect
+    lda     #$80                ; the geyser stops once it has fallen back
+    sta     geyserStop          ;   (author's request)
+    jmp     unlockInput         ; tail call
+done:
+    rts
+.endproc
+
+.include "purpleJaw.asm"
+
+;-----------------------------------------------------------------------------
 ; warpEvents
 ;
 ; Event handler for level_warp (pick a world). The first time it starts in
@@ -7568,33 +8295,35 @@ rectI:          .byte   0
 ; Title scene (titleEvents): the friends stand on the mound (top row 32,
 ; columns 79..92) where the earth opens (level0_hole1..3.png)
 TITLE_FRIENDS   = 4
-;                       aqua    orange  pink    yellow
+;                       orange  aqua    pink    light blue (warp order)
 titleFriendX:   .byte   83,     86,     88,     91
 titleFriendY:   .byte   31,     31,     31,     31      ; standing row
-titleFriendColor:.byte  FRIEND_GREEN_WORLD, FRIEND_BLUE_WORLD, FRIEND_PURPLE_WORLD, FRIEND_YELLOW_WORLD
+titleFriendColor:.byte  FRIEND_BLUE_WORLD, FRIEND_GREEN_WORLD, FRIEND_PURPLE_WORLD, FRIEND_YELLOW_WORLD
 .assert TITLE_FRIENDS <= ACTOR_COUNT, error, "too many title friends for the actors"
 
 ; Warp scene (warpEvents): a friend above each hole (holes are 4 wide at
 ; columns 3-6, 13-16, 23-26, 33-36), each world's friend over its hole
 WARP_FRIENDS    = 4
 WARP_FRIEND_Y   = 35            ; starting row
-;                       green   blue    purple  yellow  (world)
+;                       blue    green   purple  yellow  (world; blue first:
+;                                                         easier than green)
 warpFriendX:    .byte   5,      15,     25,     35
-warpFriendColor:.byte   FRIEND_GREEN_WORLD, FRIEND_BLUE_WORLD, FRIEND_PURPLE_WORLD, FRIEND_YELLOW_WORLD
+warpFriendColor:.byte   FRIEND_BLUE_WORLD, FRIEND_GREEN_WORLD, FRIEND_PURPLE_WORLD, FRIEND_YELLOW_WORLD
 .assert WARP_FRIENDS <= ACTOR_COUNT, error, "too many warp friends for the actors"
 warpIndex:      .byte   0       ; warpInit loop, warpFallOff level
 ; Level each hole leads to: falling off in columns 0-9, 10-19, 20-29, 30+
 WARP_HOLE_WIDTH = 10            ; columns per hole
-warpLevel:      .byte   LEVEL_GREEN_1, LEVEL_BLUE_1, LEVEL_PURPLE_1, LEVEL_YELLOW_1
+warpLevel:      .byte   LEVEL_BLUE_1, LEVEL_GREEN_1, LEVEL_PURPLE_1, LEVEL_YELLOW_1
 WARP_HOLES      = * - warpLevel
-; Beaten worlds (bossesDefeated): bit per hole, in warpLevel order. A
+; Beaten worlds (bossesDefeated): a bit per world (DEFEATED_*);
+; warpHoleBit gives each hole's world bit, in warpLevel order. A
 ; boss sets its bit; warpInit fills that hole in with the art at columns
 ; +WARP_FILL_SRC, rows WARP_FILL_Y..47, and its friend hops on top
 DEFEATED_GREEN  = $01
 DEFEATED_BLUE   = $02
 DEFEATED_PURPLE = $04
 DEFEATED_YELLOW = $08
-warpHoleBit:    .byte   DEFEATED_GREEN, DEFEATED_BLUE, DEFEATED_PURPLE, DEFEATED_YELLOW
+warpHoleBit:    .byte   DEFEATED_BLUE, DEFEATED_GREEN, DEFEATED_PURPLE, DEFEATED_YELLOW
 .assert * - warpHoleBit = WARP_HOLES, error, "warpHoleBit needs an entry per hole"
 WARP_FILL_SRC   = 64            ; filled-in art: columns hole + 64
 WARP_FILL_Y     = 38            ; first row copied (even)
@@ -7666,6 +8395,20 @@ platColor:      .byte   0       ; color being drawn (drawObjRow)
 geyserTemp:     .byte   0       ; updateGeyser / geyserInit working values
 geyserTop:      .byte   0
 blueIdleMin:    .byte   0       ; blueIdleFrom: shortest idle
+geyserStop:     .byte   0       ; bit 7: geysers stop (OBJ_NONE) once back
+                                ;   at the bottom (startLevel clears it)
+playerHold:     .byte   0       ; bit 7: playerUpdate does nothing (a handler
+                                ;   holds Nibble in the air; startLevel clears)
+pbPhase:        .byte   0       ; purple boss: PB_PHASE_*
+pbJaw:          .byte   0       ;   PB_JAW_* the art shows
+pbJawTarget:    .byte   0       ;   pbJawTo
+pbHits:         .byte   0       ;   upper switch presses so far (= round)
+pbUpperArmed:   .byte   0       ;   bit 7: the upper switch is armed
+pbLowerObj:     .byte   0       ;   switch objects
+pbUpperObj:     .byte   0
+pbStep:         .byte   0       ;   pattern step / sink steps left
+pbTries:        .byte   0       ;   pbLift
+pbEyeCount:     .byte   0       ;   eye flash steps left
 platMask:       .byte   0       ; nibble to keep (drawObjRow)
 platLead:       .byte   0       ; column being drawn (moveHPlat)
 platTrail:      .byte   0       ; column being erased (moveHPlat)
@@ -7721,17 +8464,18 @@ levelNext:
     .byte   LEVEL_BLUE_3        ; blue_2
     .byte   LEVEL_BLUE_BOSS     ; blue_3
     .byte   LEVEL_WARP          ; blue_boss
-    .byte   LEVEL_WARP          ; purple_2 (no boss yet: hole stays open)
+    .byte   LEVEL_PURPLE_BOSS   ; purple_2
     .byte   LEVEL_WARP          ; yellow_boss
     .byte   LEVEL_GREEN_BOSS    ; green_3
+    .byte   LEVEL_WARP          ; purple_boss
 .assert * - levelNext = LEVEL_COUNT, error, "levelNext needs an entry per level"
 
 ; Event handler of each level, indexed by levelId (the --id given to
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
-;                       id: 0 level0 (title)    1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3
-levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler
-levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler
+;                       id: 0 level0 (title)    1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss
+levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents
+levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents
 levelHandlerEnd:
 LEVEL_ID_COUNT = levelHandlerHi - levelHandlerLo
 .assert levelHandlerEnd - levelHandlerHi = LEVEL_ID_COUNT, error, "levelHandlerLo/Hi differ in length"
