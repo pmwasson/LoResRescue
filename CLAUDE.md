@@ -323,13 +323,29 @@ planned, so the player must not follow the friend out.
 - **Beaten worlds:** `bossesDefeated` (`DEFEATED_GREEN/BLUE/PURPLE/YELLOW`
   = $01/$02/$04/$08 per world; `warpHoleBit` = each hole's bit); set only when a boss's
   outro is over (author's choice: the friend has run off, the controls
-  come back: `bossFriendStep` green, `blueFriendStep` blue), so the Space
-  cheat never counts. Each warp start fills every beaten hole: `copyArea` of its 10
+  come back: `bossFriendStep` green, `blueFriendStep` blue), except
+  the debug Space cheat on a boss level (`cheatBeatBoss`), so the
+  ending can be reached quickly. Each warp start fills every beaten hole: `copyArea` of its 10
   columns from +`WARP_FILL_SRC`=64, rows `WARP_FILL_Y`=38–47, and adds its
   friend hopping (`FRIEND_HOP`, title style) at `warpFriendX`, row
   `WARP_HOP_Y`=37. `gameStart` clears it. `warpFriendX/Color` tables.
+- **Ending** (author's design; builds, run in a 6502 emulator, untested
+  in AppleWin): leaving the last boss with every world beaten
+  (`advanceLevel`: next = warp and `bossesDefeated` = `DEFEATED_ALL`)
+  starts level 0 with `endingPending`. `titleInit` adds the 4 friends
+  as usual (no tune yet), then `endingStart`: `endingOn`, controls
+  locked, the player inactive (not drawn) with `playerXHi` set so the
+  camera shows the friends (`ENDING_CAMERA_X` = `TITLE_CAMERA_X` 66),
+  Nibble = a fifth hopping friend, white, at (93, row 32: the mound
+  slopes); no title region. `ENDING_HOLD` 360 ticks (6 s; author's choice), then
+  `panCamera` to `ENDING_TITLE_X` 1 (the title, columns 12–30, centered;
+  the short way from 66 is right, wrapping past 127: asserted, author's
+  request); on arrival `TUNE_TITLE` and `endingWait`: Return (`readKeys`) calls
+  `gameStart`, Esc quits as always; Return before that is ignored.
+  `startLevel` clears `endingOn` / `endingWait`, `gameStart`
+  `endingPending`.
 - **gameStart** (called by `main`): resets whole-game state (so far
-  `warpVisited`, `bossesDefeated`) and starts level 0. Call it to restart the game.
+  `warpVisited`, `bossesDefeated`, `endingPending`) and starts level 0. Call it to restart the game.
 
 ## Levels
 
@@ -380,9 +396,9 @@ planned, so the player must not follow the friend out.
   world), 2 `level_blue_1`, 3 `level_purple_1`, 4 `level_green_1`,
   5 `level_green_2`, 6 `level_yellow_1`, 7 `level_green_boss`,
   8 `level_blue_2`, 9 `level_blue_3`, 10 `level_blue_boss`,
-  11 `level_purple_2` (the author's, in progress), 12
-  `level_yellow_boss`, 13 `level_green_3` (the author's geyser test, in
-  progress), 14 `level_purple_boss` (appended; play order comes from `levelNext`). Procs are
+  11 `level_purple_2` (the author's, done for now), 12
+  `level_yellow_boss`, 13 `level_green_3` (the author's, with geysers,
+  done for now), 14 `level_purple_boss` (appended; play order comes from `levelNext`). Procs are
   `level0Data`, `levelWarpData`, `levelBlue1Data`, … Worlds: each has a
   friend whose color matches the world, 2–4 levels + a boss (planned).
   The boss level's dark green spike color is intentional.
@@ -533,8 +549,8 @@ planned, so the player must not follow the friend out.
   checkpoint respawn (boulder at 112 for Nibble at 128), passing kills,
   the ending through to the warp with the yellow bit set and the plug.
 - **level_purple_boss** (id 14, `purpleBossEvents`; the skull, the
-  author's art and design; builds, run in a 6502 emulator, untested in
-  AppleWin). Locked screen 0–39 (lock L middle column 20), start (18,0).
+  author's art and design; played in AppleWin by the author several
+  times: works great). Locked screen 0–39 (lock L middle column 20), start (18,0).
   Yellow skull with brown outlines (brown specks in the lower jaw, the
   same in all frames); its jaw has 3 frames in the PNG: closed in place
   (columns 2–36, top row 6; walls at columns 0 and 39, the geyser at 37), 2-up at +47 columns and
@@ -586,8 +602,8 @@ planned, so the player must not follow the friend out.
   plugged purple, `DEFEATED_PURPLE`, the light blue path inside the left
   wall (columns 1–4, rows 34–47) → black, `geyserStop`, unlock; falling
   off → warp.
-  Column 0 is wall (the author's), and the switch frame's light blue
-  left at (0,34–35) stops Nibble walking left over the hole.
+  Column 0 is wall (the author's), so Nibble walking left stops over the
+  hole and drops.
   Timers: 0 tune, 1 script (`pbPhase`: WAIT, OPEN, SHUT, FIGHT, PATTERN,
   SINK, SONG, CHEER, DONE, IDLE_OPEN), 2 the upper switch's time, 3
   friend steps, 4 the eyes. The jaw window (`diffFrames.py --window`) and
@@ -893,7 +909,8 @@ soundTicksTable: 10,4,2,4,12,16,16,3,20,3,6,36,5,4,6,3,2
 `DEBUG = 1` near the top of `game.asm`; set it to 0 for release. It
 enables:
 
-- the Space next-level cheat,
+- the Space next-level cheat (on a boss level it also marks that world
+  beaten: `cheatBeatBoss`; author's request, to reach the ending),
 - `checkFrameTime` (start of `waitVBL`): detects a frame that didn't fit
   (IIe/IIgs already in vertical blank, or the IIc VBL flag already set),
   counts `missedFrames` (stops at 255) and flashes a white pixel at screen
@@ -911,6 +928,9 @@ enables:
 
 ## Open items
 
+- **Remaining game (author's plan, 2026-12-05):** yellow_1 (redesign),
+  yellow_2, yellow_3, purple_3. Done: the ending scene, title, warp, green 1–3 + boss, blue 1–3 +
+  boss, purple 1–2 + boss, yellow boss.
 - level_yellow_1 (ex level4, the bullet test level) will be redesigned by the author. Its
   scrolling looks choppier (no dropped frames). Likely cause: long
   horizontal floors give no motion cue and the 1-pixel vertical walls jump
@@ -928,6 +948,7 @@ enables:
   `tuneTimer`, pitch 0 = a rest: skip `playNote` but still start timer 0
   (length + gap; length can't be 0, that ends the tune); a sound effect
   plays on through it.
-- Not done / offered: seed `random` from the first input; migrate
-  `images/test.png` (not in the build).
+- Not done / offered: seed `random` from the first input (Claude
+  recommended skipping it: the seed carries across levels, so play
+  timing already varies the sequence).
 - Declined by the author: per-platform speeds; joystick/keyboard mode keys.

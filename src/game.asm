@@ -57,6 +57,7 @@ DEBUG               = 1
     lda     #0
     sta     warpVisited         ; warp: friends fall in the first time
     sta     bossesDefeated      ; warp: no holes filled in
+    sta     endingPending       ; the title, not the ending
     lda     #LEVEL_TITLE        ; level 0 is the title page
     jmp     startLevel          ; tail call
 
@@ -699,6 +700,28 @@ done:
 ;           build only)
 ;-----------------------------------------------------------------------------
 
+.if ::DEBUG
+; Space cheat on a boss level: that world counts as beaten (author's
+; request: to reach the ending quickly)
+.proc   cheatBeatBoss
+    ldx     #3
+loop:
+    lda     cheatBossLevel,x
+    cmp     currentLevel
+    beq     found
+    dex
+    bpl     loop
+    rts
+found:
+    lda     bossesDefeated
+    ora     cheatBossBit,x
+    sta     bossesDefeated
+    rts
+.endproc
+cheatBossLevel: .byte   LEVEL_GREEN_BOSS, LEVEL_BLUE_BOSS, LEVEL_PURPLE_BOSS, LEVEL_YELLOW_BOSS
+cheatBossBit:   .byte   DEFEATED_GREEN,   DEFEATED_BLUE,   DEFEATED_PURPLE,   DEFEATED_YELLOW
+.endif
+
 .proc   readKeys
 
     lda     KBD
@@ -726,6 +749,10 @@ notLeft:
 notRight:
     cmp     #KEY_RETURN
     bne     notReturn
+    bit     endingWait          ; the ending's title shown: start over
+    bpl     :+
+    jmp     gameStart           ; tail call
+:
     bit     inputLocked
     bmi     done                ; controls locked
     lda     #DEATH_KEY
@@ -738,6 +765,7 @@ notEsc:
 .if ::DEBUG
     cmp     #KEY_SPACE          ; cheat: next level (debug build only)
     bne     done
+    jsr     cheatBeatBoss
     lda     #EVT_LEVEL_END
     jmp     postEvent           ; tail call
 .else
@@ -3317,6 +3345,8 @@ timers:
     sta     playerMinX          ; no left limit
     sta     playerHold          ; not held
     sta     geyserStop          ; geysers run
+    sta     endingOn            ; not the ending (endingStart sets it)
+    sta     endingWait          ; Return respawns as usual
     ldx     #REGION_COUNT-1     ; regions off
 regions:
     sta     regionOn,x
@@ -3512,6 +3542,15 @@ done:
     jsr     playSound
     ldx     currentLevel
     lda     levelNext,x
+    cmp     #LEVEL_WARP         ; leaving the last boss (every world
+    bne     go                  ;   beaten): the ending on the title page
+    ldx     bossesDefeated      ;   instead of the warp
+    cpx     #DEFEATED_ALL
+    bne     go
+    ldx     #$80
+    stx     endingPending
+    lda     #LEVEL_TITLE
+go:
     jmp     startLevel          ; tail call
 .endproc
 
@@ -4686,10 +4725,21 @@ notStart:
 :
     cpx     #TITLE_SCRIPT_TIMER
     bne     default             ; (timer 0: the tune, A = EVT_TIMER)
+    bit     endingOn
+    bpl     :+
+    jmp     endingPan           ; tail call
+:
     jmp     titleScriptStep     ; tail call
 notTimer:
     cmp     #EVT_CAMERA_DONE
     bne     notCamera
+    bit     endingOn
+    bpl     :+
+    lda     #$80                ; the ending: title shown, wait for
+    sta     endingWait          ;   Return (start over) or Esc (quit)
+    lda     #TUNE_TITLE         ;   and the title tune
+    jmp     playTune            ; tail call
+:
     jmp     titleCameraDone     ; tail call
 notCamera:
     cmp     #EVT_REGION
@@ -4705,8 +4755,11 @@ default:
 ; Level start: tune, friends hopping, watch the region
 .proc   titleInit
 
+    bit     endingPending       ; (the ending plays it once the title shows)
+    bmi     :+
     lda     #TUNE_TITLE
     jsr     playTune
+:
     lda     #0
     sta     titleIndex
 loop:
@@ -4722,9 +4775,15 @@ loop:
     lda     titleIndex
     cmp     #TITLE_FRIENDS
     bcc     loop
+    bit     endingPending       ; the ending: no region, Nibble hops too
+    bpl     :+
+    jsr     endingStart
+    jmp     friends
+:
     ldx     #TITLE_REGION
     ldy     #REGION_TITLE
     jsr     setRegion
+friends:
     lda     #FRIEND_TICKS
     ldx     #TITLE_FRIEND_TIMER
     ldy     #0
@@ -4762,6 +4821,50 @@ allGone:
 
 ; EVT_CAMERA_DONE: the pan reached the hole: start the scene steps after
 ; TITLE_FIRST_DELAY of watching the friends hop
+;-----------------------------------------------------------------------------
+; The ending (author's design): leaving the last boss (all 4 worlds
+; beaten, advanceLevel) starts the title page with endingPending set.
+; titleInit adds the friends as usual and calls endingStart: no player
+; control, Nibble (not drawn, inactive) replaced by a white hopping
+; friend just right of them, the camera on them; ENDING_HOLD ticks later
+; it pans right (wrapping round the level) to the title, centered, plays
+; the title tune and waits there: Return starts the game over (readKeys),
+; Esc quits.
+;-----------------------------------------------------------------------------
+
+ENDING_NIBBLE_X     = 93        ; Nibble hops just right of the friends
+ENDING_NIBBLE_Y     = 32        ;   (the mound slopes: one row lower)
+ENDING_NIBBLE_COLOR = $F        ; white
+ENDING_CAMERA_X     = TITLE_CAMERA_X    ; the friends: 66..105
+ENDING_TITLE_X      = 1         ; the title (columns 12..30) centered
+ENDING_HOLD         = 360       ; ticks (6 s) on the friends (16-bit timer)
+.assert ((ENDING_TITLE_X - ENDING_CAMERA_X) & (LEVEL_WIDTH-1)) < LEVEL_WIDTH/2, error, "the ending's pan must go right (panCamera takes the short way)"
+
+.proc   endingStart
+    lda     #0
+    sta     endingPending
+    lda     #$80
+    sta     endingOn
+    jsr     lockInput
+    lda     #0                  ; Nibble: not drawn, not updated
+    sta     playerActive
+    lda     #ENDING_CAMERA_X + PLAYER_SCREEN_X  ; (the camera follows
+    sta     playerXHi           ;   his column: on the friends)
+    lda     #ENDING_NIBBLE_COLOR
+    ldx     #ENDING_NIBBLE_X
+    ldy     #ENDING_NIBBLE_Y
+    jsr     addFriend
+    lda     #<ENDING_HOLD
+    ldx     #TITLE_SCRIPT_TIMER
+    ldy     #>ENDING_HOLD
+    jmp     startTimer          ; tail call
+.endproc
+
+.proc   endingPan
+    lda     #ENDING_TITLE_X
+    jmp     panCamera           ; tail call
+.endproc
+
 .proc   titleCameraDone
 
     cpx     #CAMERA_PAN
@@ -8325,6 +8428,7 @@ DEFEATED_GREEN  = $01
 DEFEATED_BLUE   = $02
 DEFEATED_PURPLE = $04
 DEFEATED_YELLOW = $08
+DEFEATED_ALL    = DEFEATED_GREEN | DEFEATED_BLUE | DEFEATED_PURPLE | DEFEATED_YELLOW
 warpHoleBit:    .byte   DEFEATED_BLUE, DEFEATED_GREEN, DEFEATED_PURPLE, DEFEATED_YELLOW
 .assert * - warpHoleBit = WARP_HOLES, error, "warpHoleBit needs an entry per hole"
 WARP_FILL_SRC   = 64            ; filled-in art: columns hole + 64
@@ -8411,6 +8515,10 @@ pbUpperObj:     .byte   0
 pbStep:         .byte   0       ;   pattern step / sink steps left
 pbTries:        .byte   0       ;   pbLift
 pbEyeCount:     .byte   0       ;   eye flash steps left
+endingPending:  .byte   0       ; bit 7: the next title page is the ending
+endingOn:       .byte   0       ; bit 7: this title page is the ending
+endingWait:     .byte   0       ; bit 7: the ending's title shown: Return
+                                ;   starts over (startLevel clears it)
 platMask:       .byte   0       ; nibble to keep (drawObjRow)
 platLead:       .byte   0       ; column being drawn (moveHPlat)
 platTrail:      .byte   0       ; column being erased (moveHPlat)
