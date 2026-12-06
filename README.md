@@ -48,7 +48,7 @@ the rest.
     walking into it. What it does depends on the level: open doors, make
     ghost platforms solid for a few seconds (listen to them tick), or hurt
     a boss. A gray switch does nothing right now.
-- **Four bosses**, each a different kind of fight on a locked screen:
+- **Four bosses**, each a different kind of fight:
   - a slime monster rising out of the ooze, under poison drips;
   - a one-eyed giant who hops and throws boulders, standing on pillars
     you'll have to blow up;
@@ -100,6 +100,9 @@ the level or to the last checkpoint you touched. Lives are unlimited.
 Moving, jumping and Return are ignored while a scene is playing.
 
 ## Download and play
+
+**[Play it in your browser](https://apple2ts.com/?theme=minimal&#https://github.com/pmwasson/HalfByteHero/raw/refs/heads/main/disk/hbh.dsk)**
+with the Apple2TS emulator: no download needed.
 
 The ready-to-run disk image is in this repository:
 [`disk/hbh.dsk`](disk/hbh.dsk), a 140K ProDOS disk that boots straight into
