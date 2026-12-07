@@ -673,12 +673,13 @@ planned, so the player must not follow the friend out.
   `Level` line; a `LEVEL_*` entry at the same position in the
   `levelDefs.asm` enum; a `levelNext` entry and a `levelHandlerLo/Hi`
   entry for its id in `game.asm`.
-- **Memory:** the binary loads at `$2000`, 20586 bytes incl. the `$3A`
-  byte header (20,528 on disk), code + packed levels ending at `$702F`
-  (asserted below `$BF00`): ~10.1K code/data + 10.2K levels (11). Code and
-  levels share the ~20K left below `$BF00` (~22 more average levels; each
-  1K of code costs about one level). If it runs out: aux memory (as in
-  commit a7351ab) or LZ packing.
+- **Memory** (2026-12-06): the binary loads at `$2000` and ends at `$A930`
+  (asserted below `$BF00`): 5,584 bytes free. 18.3K of
+  the binary is packed levels (19, incl. 4 of credits). The remaining levels (yellow_2, yellow_3,
+  purple_3, a bigger yellow_1) should take ~3.6K (a playable level
+  averages ~1,060), leaving ~2K; the author expects them to need little
+  new code. If it runs out: better (LZ) packing first, or aux memory (as
+  in commit a7351ab).
 
 ## Level PNG format (scripts/imageConvert.py --level)
 

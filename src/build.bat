@@ -1,3 +1,5 @@
+:: The build directory is not in git: make it in a fresh clone
+if not exist ..\build mkdir ..\build
 cd ..\build
 
 ::---------------------------------------------------------------------------
