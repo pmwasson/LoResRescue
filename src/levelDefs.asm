@@ -20,6 +20,8 @@ OBJ_GEYSER          = 8         ; column shooting up from its pixel and back
 LEVEL_SIZE          = $D00
 LEVEL_PAGES         = LEVEL_SIZE / 256
 
+.include "creditsDefs.asm"     ; CREDITS_COUNT, _END, _ID (creditsConvert.py)
+
 ; Level numbers (startLevel, levelNext, warpLevel): the order of the
 ; levels in levels.asm (asserted there) and of the packed streams
 .enum
@@ -38,5 +40,6 @@ LEVEL_PAGES         = LEVEL_SIZE / 256
     LEVEL_YELLOW_BOSS           ; 12
     LEVEL_GREEN_3               ; 13
     LEVEL_PURPLE_BOSS           ; 14
-    LEVEL_COUNT
+    LEVEL_CREDITS               ; 15 end credits: CREDITS_COUNT levels
+    LEVEL_COUNT = LEVEL_CREDITS + CREDITS_COUNT
 .endenum

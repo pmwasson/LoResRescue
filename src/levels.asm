@@ -80,6 +80,8 @@
 .include "level_purple_boss.asm"
 .endproc
 
+.include "creditsLevels.asm"    ; creditsData0.. (creditsConvert.py)
+
 levelsEnd:
 
 ; Check each level's size and that it sits at its LEVEL_* number
@@ -103,5 +105,6 @@ levelsEnd:
     Level   levelYellowBossData, LEVEL_YELLOW_BOSS
     Level   levelGreen3Data,    LEVEL_GREEN_3
     Level   levelPurpleBossData, LEVEL_PURPLE_BOSS
+    Level   creditsData0,       LEVEL_CREDITS   ; (the rest follow it)
 
 .assert levelsEnd - levelTitleData::levelData = LEVEL_COUNT * LEVEL_SIZE, error, "a level is missing a Level line or LEVEL_* entry"

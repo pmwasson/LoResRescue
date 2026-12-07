@@ -458,6 +458,8 @@ spill:
     lda     spillFlash
     beq     done
     dec     spillFlash
+    bit     endingWait          ; not over the title scroll and the credits
+    bmi     done                ;   (their slow frames are expected)
     lda     scrollOffset        ; buffer column at screen column 0
     ldx     #0
     jmp     plotWhite           ; tail call
@@ -4784,6 +4786,9 @@ done:
 
 TITLE_FRIEND_TIMER  = 1         ; timers (0 is the tune)
 TITLE_SCRIPT_TIMER  = 2
+TITLE_IDLE_TIMER    = 3
+TITLE_IDLE          = 3600      ; ticks (1 minute) without input on the
+                                ; title before the credits play (titleIdle)
 TITLE_REGION        = 0         ; region slot
 TITLE_CAMERA_X     = 66        ; left column the camera pans to: shows
                                 ; 66..105, the hole (73..98) in the middle
@@ -4805,11 +4810,15 @@ notStart:
     bne     :+
     jmp     titleFriendStep     ; tail call
 :
+    cpx     #TITLE_IDLE_TIMER
+    bne     :+
+    jmp     titleIdle           ; tail call
+:
     cpx     #TITLE_SCRIPT_TIMER
     bne     default             ; (timer 0: the tune, A = EVT_TIMER)
     bit     endingOn
     bpl     :+
-    jmp     endingPan           ; tail call
+    jmp     endingStep          ; tail call
 :
     jmp     titleScriptStep     ; tail call
 notTimer:
@@ -4819,6 +4828,12 @@ notTimer:
     bpl     :+
     lda     #$80                ; the ending: title shown, wait for
     sta     endingWait          ;   Return (start over) or Esc (quit)
+    lda     #0
+    sta     endingRolls
+    lda     #<ENDING_TITLE_HOLD ;   or the credits
+    ldx     #TITLE_SCRIPT_TIMER
+    ldy     #>ENDING_TITLE_HOLD
+    jsr     startTimer
     lda     #TUNE_TITLE         ;   and the title tune
     jmp     playTune            ; tail call
 :
@@ -4865,6 +4880,7 @@ loop:
     ldx     #TITLE_REGION
     ldy     #REGION_TITLE
     jsr     setRegion
+    jsr     titleIdleStart
 friends:
     lda     #FRIEND_TICKS
     ldx     #TITLE_FRIEND_TIMER
@@ -4877,6 +4893,10 @@ friends:
 ; unlock the controls and pan back to the player (the timer stops)
 .proc   titleFriendStep
 
+    lda     inputState          ; any input: the idle minute starts over
+    beq     :+                  ;   (locked, as in the ending: none)
+    jsr     titleIdleStart
+:
     jsr     updateFriends
     beq     allGone
     lda     #FRIEND_TICKS
@@ -4884,8 +4904,40 @@ friends:
     ldy     #0
     jmp     startTimer          ; tail call
 allGone:
+    lda     #0                  ; no more idle check (it needs this timer)
+    tay
+    ldx     #TITLE_IDLE_TIMER
+    jsr     startTimer
     jsr     unlockInput         ; the player's turn
     jmp     returnCamera        ; and back to him (tail call)
+
+.endproc
+
+.proc   titleIdleStart
+    lda     #<TITLE_IDLE
+    ldx     #TITLE_IDLE_TIMER
+    ldy     #>TITLE_IDLE
+    jmp     startTimer          ; tail call
+.endproc
+
+; TITLE_IDLE_TIMER: nobody has played for a minute: if the title is where
+; the game starts, scroll it up and play the credits, like the ending
+; (then a new game). Nibble, held, goes up with it
+.proc   titleIdle
+
+    lda     scrollOffset
+    cmp     #ENDING_TITLE_X
+    bne     titleIdleStart      ; walked away from it: another minute
+    jsr     lockInput
+    ldx     #TITLE_REGION
+    jsr     clearRegion
+    lda     #$80
+    sta     playerHold
+    sta     endingOn
+    sta     endingWait          ; Return starts over
+    lda     #0
+    sta     endingRolls
+    jmp     endingRoll          ; tail call
 
 .endproc
 
@@ -4911,7 +4963,9 @@ allGone:
 ; friend just right of them, the camera on them; ENDING_HOLD ticks later
 ; it pans right (wrapping round the level) to the title, centered, plays
 ; the title tune and waits there: Return starts the game over (readKeys),
-; Esc quits.
+; Esc quits. ENDING_TITLE_HOLD ticks later the title scrolls up
+; (endingRoll), black following it, and the
+; credits start (creditsEvents); Return and Esc work throughout.
 ;-----------------------------------------------------------------------------
 
 ENDING_NIBBLE_X     = 92        ; Nibble hops just right of the friends,
@@ -4942,9 +4996,200 @@ ENDING_HOLD         = 360       ; ticks (6 s) on the friends (16-bit timer)
     jmp     startTimer          ; tail call
 .endproc
 
-.proc   endingPan
+; TITLE_SCRIPT_TIMER in the ending: pan to the title, then (once it's
+; shown) scroll it up
+.proc   endingStep
+    bit     endingWait
+    bmi     endingRoll
     lda     #ENDING_TITLE_X
     jmp     panCamera           ; tail call
+.endproc
+
+ENDING_TITLE_HOLD   = 300       ; ticks (5 s) on the title before it scrolls
+ENDING_ROLL_TICKS   = 12        ; ticks per step of 2 rows
+ENDING_ROLLS        = 24        ; steps until the screen is black
+
+; One step: the 40 columns on screen up 2 rows in the background, black
+; below them (Return's gameStart unpacks the title again).
+; Takes about 2 frames, which doesn't show: nothing else is moving
+.proc   endingRoll
+    lda     endingRolls
+    cmp     #ENDING_ROLLS
+    bcc     :+
+    lda     #LEVEL_CREDITS      ; all black, like the credits' first screen
+    jmp     startLevel          ; tail call
+:
+    lda     playerYHi           ; Nibble too (titleIdle; in the ending
+    sec                         ;   he's inactive)
+    sbc     #2
+    sta     playerYHi
+    bcs     :+
+    lda     #0                  ; off the top
+    sta     playerActive
+    sta     playerYHi
+:
+    lda     #0                  ; the title's platform stops and scrolls
+    sta     objCount            ;   with the rest
+    lda     #ENDING_TITLE_X     ; (copyArea goes top down, so it can move
+    sta     areaSrcX            ;   the picture up over itself)
+    sta     areaDstX
+    lda     #40
+    sta     areaW
+    lda     #2
+    sta     areaSrcY
+    lda     #0
+    sta     areaDstY
+    lda     #46
+    sta     areaH
+    jsr     copyArea
+
+    lda     #0                  ; black
+    ldx     #39
+fill:
+    sta     background+23*LEVEL_WIDTH+ENDING_TITLE_X,x
+    dex
+    bpl     fill
+
+    inc     endingRolls
+    lda     #ENDING_ROLL_TICKS
+    ldx     #TITLE_SCRIPT_TIMER
+    ldy     #0
+    jmp     startTimer          ; tail call
+.endproc
+
+;-----------------------------------------------------------------------------
+; creditsEvents: the end credits (author's art, images\credits.png, any
+; width), cut by creditsConvert.py into CREDITS_COUNT levels whose first 40
+; columns repeat the last 40 of the one before. The camera (held, moved
+; here) goes right a column every CREDITS_TICKS; at CREDITS_STEP the next
+; level is loaded and shown from column 0, the same picture. It stops at
+; CREDITS_END of the last level, a black screen, and CREDITS_END_HOLD
+; later a new game starts. No player; the controls aren't locked, so
+; that drips and geysers run. Return starts over, Esc quits (endingWait).
+;-----------------------------------------------------------------------------
+
+CREDITS_TIMER       = 1
+CREDITS_SPIN_TIMER  = 2
+CREDITS_SPIN_TICKS  = 8         ; ticks per frame of Bad Disk (8 frames)
+CREDITS_TICKS       = 12        ; ticks per column (5 columns a second)
+CREDITS_FAST_TICKS  = 6         ;   while the jump button is held
+CREDITS_LOAD_TICKS  = 4         ; frames a load takes (hidden in the wait)
+CREDITS_END_HOLD    = 60        ; ticks on the last, black screen
+CREDITS_STEP        = LEVEL_WIDTH - 40
+.assert CREDITS_FAST_TICKS > CREDITS_LOAD_TICKS + 1, error, "CREDITS_FAST_TICKS is too short to hide a load"
+
+.proc   creditsEvents
+
+    cmp     #EVT_LEVEL_START
+    beq     start
+    cmp     #EVT_TIMER
+    bne     default
+    cpx     #CREDITS_TIMER
+    beq     step
+    cpx     #CREDITS_SPIN_TIMER
+    bne     default
+    jmp     creditsSpin         ; tail call
+default:
+    jmp     defaultEventHandler ; tail call
+
+start:
+    jsr     creditsDisk
+    lda     #0
+    sta     playerActive        ; no Nibble
+    sta     scrollOffset
+    lda     #CAMERA_HOLD
+    sta     cameraMode
+    lda     #$80
+    sta     endingWait          ; Return starts over
+    lda     creditsTicks        ; (not inputState: startLevel's
+    sec                         ;   unlockInput set it)
+    sbc     #CREDITS_LOAD_TICKS + 1
+    bne     wait                ; always
+
+step:
+    ldx     currentLevel
+    lda     scrollOffset
+    cpx     #LEVEL_CREDITS + CREDITS_COUNT - 1
+    beq     last
+    cmp     #CREDITS_STEP
+    bcc     move
+    inx                         ; the next level, the same picture
+    txa
+    jmp     startLevel          ; tail call
+last:
+    cmp     #CREDITS_END
+    bcc     move
+    jmp     gameStart           ; the end: a new game (tail call)
+move:
+    inc     scrollOffset
+    ldy     #CREDITS_TICKS
+    lda     inputState
+    and     #INPUT_JUMP
+    beq     :+
+    ldy     #CREDITS_FAST_TICKS ; button held: hurry
+:
+    sty     creditsTicks
+    cpx     #LEVEL_CREDITS + CREDITS_COUNT - 1
+    beq     lastMoved
+    lda     scrollOffset
+    cmp     #CREDITS_STEP
+    lda     #1                  ; (keeps carry) load right after this is
+    bcs     wait                ;   drawn
+    bcc     full                ; always
+lastMoved:
+    lda     scrollOffset
+    cmp     #CREDITS_END
+    lda     #CREDITS_END_HOLD   ; (keeps carry)
+    bcs     wait
+full:
+    lda     creditsTicks
+wait:
+    ldx     #CREDITS_TIMER
+    ldy     #0
+    jmp     startTimer          ; tail call
+
+.endproc
+
+; Bad Disk: the yellow boss's boulder sprite over the one in the art (the
+; same as its first frame; every frame has the same outline), in the
+; levels that show him. creditsSpin: the next frame
+.proc   creditsDisk
+    lda     currentLevel
+    sec
+    sbc     #LEVEL_CREDITS
+    tax
+    lda     creditsDiskX,x
+    bpl     :+
+    rts                         ; not in this level
+:
+    sta     spriteX
+    lda     #CREDITS_DISK_Y
+    sta     spriteY
+    lda     #<yellowBoulder
+    sta     spriteArtLo
+    lda     #>yellowBoulder
+    sta     spriteArtHi
+    lda     #YELLOW_BOULDER_WIDTH
+    sta     spriteArtStride
+    lda     #YB_SIZE
+    sta     spriteW
+    sta     spriteH
+    lda     #0
+    sta     spriteSrcY
+    ; fall through
+.endproc
+
+.proc   creditsSpin
+    lda     creditsFrame        ; (kept over a level change)
+    clc
+    adc     #YB_SIZE
+    and     #YELLOW_BOULDER_WIDTH-1
+    sta     creditsFrame
+    sta     spriteSrcX
+    lda     #CREDITS_SPIN_TICKS
+    ldx     #CREDITS_SPIN_TIMER
+    ldy     #0
+    jmp     startTimer          ; tail call
 .endproc
 
 .proc   titleCameraDone
@@ -8617,6 +8862,9 @@ pbStep:         .byte   0       ;   pattern step / sink steps left
 pbTries:        .byte   0       ;   pbLift
 pbEyeCount:     .byte   0       ;   eye flash steps left
 endingPending:  .byte   0       ; bit 7: the next title page is the ending
+creditsFrame:   .byte   0       ; Bad Disk's frame (spriteSrcX)
+creditsTicks:   .byte   CREDITS_TICKS   ; ticks per column now
+endingRolls:    .byte   0       ; steps the title has scrolled up
 endingOn:       .byte   0       ; bit 7: this title page is the ending
 endingWait:     .byte   0       ; bit 7: the ending's title shown: Return
                                 ;   starts over (startLevel clears it)
@@ -8679,16 +8927,33 @@ levelNext:
     .byte   LEVEL_WARP          ; yellow_boss
     .byte   LEVEL_GREEN_BOSS    ; green_3
     .byte   LEVEL_WARP          ; purple_boss
+.repeat CREDITS_COUNT - 1, I
+    .byte   LEVEL_CREDITS + I + 1   ; credits (the cheat; creditsEvents
+.endrepeat                          ;   loads the next one itself)
+    .byte   LEVEL_TITLE         ; the last credits level
 .assert * - levelNext = LEVEL_COUNT, error, "levelNext needs an entry per level"
+
+; Bad Disk's column in each credits level, $FF = not there. He may be partly off
+; the left (a column of 121..127); not off the right, which would look the
+; same: there he's still until the next level
+creditsDiskX:
+.repeat CREDITS_COUNT, I
+    .if (CREDITS_DISK_X + YB_SIZE > I * CREDITS_STEP) && (CREDITS_DISK_X + YB_SIZE <= I * CREDITS_STEP + LEVEL_WIDTH)
+    .byte   (CREDITS_DISK_X - I * CREDITS_STEP) & (LEVEL_WIDTH-1)
+    .else
+    .byte   $FF
+    .endif
+.endrepeat
 
 ; Event handler of each level, indexed by levelId (the --id given to
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
-;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss
-levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents
-levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents
+;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)
+levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents
+levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents
 levelHandlerEnd:
 LEVEL_ID_COUNT = levelHandlerHi - levelHandlerLo
+.assert CREDITS_ID = 15, error, "creditsEvents isn't at CREDITS_ID in levelHandlerLo/Hi"
 .assert levelHandlerEnd - levelHandlerHi = LEVEL_ID_COUNT, error, "levelHandlerLo/Hi differ in length"
 
 

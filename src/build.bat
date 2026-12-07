@@ -21,6 +21,9 @@ python3 ..\scripts\imageConvert.py --level --id 13 ..\images\level_green_3.png l
 python3 ..\scripts\imageConvert.py --level --id 14 ..\images\level_purple_boss.png level_purple_boss.png >  ..\build\level_purple_boss.asm  || exit
 python3 ..\scripts\diffFrames.py ..\images\level_purple_boss.png --window 2 2 35 38 --colors 8,13 --frame closed 0 --frame up2 47 --frame up3 87 --step pbJawOpen closed up2 --step pbJawShut up2 closed --step pbJawUp3 up2 up3 --step pbJawDown2 up3 up2 > ..\build\purpleJaw.asm  || exit
 
+:: End credits: any width, cut into as many levels as needed (all with the same id)
+python3 ..\scripts\creditsConvert.py --id 15 --disk ..\images\yellow_boss_sprite.png ..\images\credits.png ..\build\creditsDefs.asm ..\build\creditsLevels.asm  || exit
+
 :: Title animation frames (copies of level_title with the hole opening): --rect X Y W H
 :: grabs the part that changed from the frame before (Y and H even) for copyRect
 python3 ..\scripts\imageConvert.py --rect 75 26 21 22 --label titleHole1 ..\images\level_title_hole1.png >  ..\build\titleHole1.asm  || exit

@@ -753,4 +753,5 @@ def main():
         sys.exit(f"{args.infile}: {e}")
 
 
-main()
+if __name__ == '__main__':
+    main()

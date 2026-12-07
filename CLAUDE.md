@@ -350,6 +350,44 @@ planned, so the player must not follow the friend out.
   falling into the hole: up to 107) or left of 119 (the tree stops
   Nibble at column 11). Keep it that way when changing the title page,
   `TITLE_CAMERA_X` or the hole.
+- **End credits** (author's design and art; emulator-tested, not yet in
+  AppleWin): `ENDING_TITLE_HOLD` 300 ticks (5 s) after the title shows,
+  `endingRoll` scrolls it up in the background: 2 rows per
+  `ENDING_ROLL_TICKS` 12 with `copyArea` over itself (columns 1–40; ~2
+  frames a step), followed by black (extra dirt rows were tried and
+  removed); `objCount` = 0 so the title's platform scrolls too.
+  After 24 steps it's black: `startLevel(LEVEL_CREDITS)`,
+  `creditsEvents`. `images\credits.png` is 48 high, any width (256 now);
+  `scripts\creditsConvert.py` adds 40 black columns before and after the
+  art and cuts it into `CREDITS_COUNT` levels (4, the last nearly empty), each starting 88 columns after the one
+  before, so 40 columns repeat. The handler holds the camera and moves
+  `scrollOffset` a column per `CREDITS_TICKS` 12 (author's choice; 6 was too fast),
+  `CREDITS_FAST_TICKS` 6 while the jump button is held (author's idea); at 88 it loads the next
+  level and shows it from 0 (the load's ~4 frames are taken out of the
+  wait, so the pan stays even). Stops on the black screen after
+  the art (`CREDITS_END`), and `CREDITS_END_HOLD` 60 later `gameStart`
+  starts a new game (author's requests). Also an attract mode (author's
+  idea): `TITLE_IDLE` 3600 ticks (1 minute, timer 3; `titleFriendStep`
+  restarts it on any input) without input on the title page, with the
+  camera where the game starts, and `titleIdle` goes straight to
+  `endingRoll` (no friends, no sun), Nibble held and scrolled up with the
+  title; then the credits and a new game. Not once the friends have
+  fallen in. No player; the controls are unlocked so drips and
+  geysers run; `endingWait` stays set (Return = `gameStart`, Esc quits).
+  The PNG has no markers (no start or background), only object paths;
+  objects start over at a load (the script lists those on screen then)
+  and may not be cut by a level's edge (error). All credits levels share
+  one id, `CREDITS_ID` 15 (the next new level is id 16); in the `LEVEL_*`
+  enum keep them last (new levels go before `LEVEL_CREDITS`, in
+  `levels.asm` and `levelNext` too). A wider PNG only needs a rebuild.
+  Bad Disk spins (silent; `creditsDisk` / `creditsSpin`, sprite 0 with
+  `yellowBoulder`, timer 2, `CREDITS_SPIN_TICKS` 8 a frame) over the one
+  in the PNG: the script finds him (an exact copy of the sprite's first
+  frame, exactly once; else a warning and he doesn't spin).
+  The debug spill flash is off from the title on.
+  Names: friends Peek (orange), Poke (aqua), Prof. Himem (pink), G-Sub
+  (light blue; GOSUB); bosses The Heap (green), D. Fragment (blue),
+  Breakpoint (purple), Bad Disk (yellow).
 - **gameStart** (called by `main`): resets whole-game state (so far
   `warpVisited`, `bossesDefeated`, `endingPending`) and starts level 0. Call it to restart the game.
 
