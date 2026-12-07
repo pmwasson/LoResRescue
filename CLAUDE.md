@@ -49,7 +49,8 @@ planned, so the player must not follow the friend out.
 - `.proc` names are camelCase (`playerUpdate`, `drawScreen1`, `moveHPlat`).
 - Game state lives in normal memory, never zero page, named like
   `playerXHi` / `playerYLo`. Zero page is only the pointers in
-  `src/defines.asm` (`screenPtr0/1`, `mapPtr0/1`, `tempZP`, `temp2ZP`).
+  `src/defines.asm` (`screenPtr0/1`, `mapPtr0/1`, `tilePtr0/1` (only `copyLevel`),
+  `tempZP`, `temp2ZP`).
 - Hardware addresses go in `src/defines.asm` (includes `apple2.inc`).
 - Name colors by pixel (top/bottom), not nibble (low/high).
 - Object data is one table per field (`objX`, `objY`, …).
@@ -196,11 +197,12 @@ planned, so the player must not follow the friend out.
   0..friendCount-1. A handler calls `updateFriends` every `FRIEND_TICKS`
   on its own timer; it returns A = friends not gone (Z = none left, stop
   the timer). States `FRIEND_HOP` (random rest/height, `SND_HOP` on
-  takeoff via `hopChirp`; `friendStopHops` bit 7 → stand once landed),
+  takeoff via `hopChirp`; `friendStopHops` bit 7 → stand once landed;
+  `friendLowHops` bit 7 → hops of 1 or 2 rows, never 3, for a low cage),
   `STAND`, `FALL` (gone below row 47), `CHEER` (`cheerProfile` from
   `friendHopPos` = 0: 3 quick hops, bit 7 = chirp, $FF → `RUN`), `RUN`
   (a column right per step, gone off screen), `GONE`. `startLevel` clears
-  `friendCount` and `friendStopHops`.
+  `friendCount`, `friendStopHops` and `friendLowHops`.
 - **Actors:** `actorX/Y/Color` (8, `ACTOR_HIDDEN` = $FF) drawn over the
   screen by `drawActors` with `plotColor` (screen only: not solid, never
   change the level). Handlers move them. `startLevel` hides them.
@@ -285,8 +287,8 @@ planned, so the player must not follow the friend out.
   `lineOffset` table, so they fill its padding; one entry per level, asserted):
   the level `advanceLevel` goes to (falling off by default, the Space
   cheat). green_1 → green_2 → green_3 → green_boss; blue_1 → blue_2 → blue_3 →
-  blue_boss; purple_1 → purple_2 → purple_boss; yellow_1 → yellow_boss;
-  bosses → warp.
+  blue_boss; purple_1 → purple_2 → purple_3 → purple_boss; yellow_1 →
+  yellow_2 → yellow_3 → yellow_boss; bosses → warp.
 - **Ghosts** (`ghostEvents`, the handler of level_blue_2 and
   level_blue_3): timed color swaps, one row per switch in the shared
   `ghost*` tables (`ghostLevel` = levelId, `ghostSwitchX` = the switch's
@@ -363,8 +365,9 @@ planned, so the player must not follow the friend out.
   before, so 40 columns repeat. The handler holds the camera and moves
   `scrollOffset` a column per `CREDITS_TICKS` 12 (author's choice; 6 was too fast),
   `CREDITS_FAST_TICKS` 6 while the jump button is held (author's idea); at 88 it loads the next
-  level and shows it from 0 (the load's ~4 frames are taken out of the
-  wait, so the pan stays even). Stops on the black screen after
+  level and shows it from 0 (the load's `CREDITS_LOAD_TICKS` 5 frames are
+  taken out of the wait, all of it at the fast speed, so the pan stays
+  even; emulator-checked). Stops on the black screen after
   the art (`CREDITS_END`), and `CREDITS_END_HOLD` 60 later `gameStart`
   starts a new game (author's requests). Also an attract mode (author's
   idea): `TITLE_IDLE` 3600 ticks (1 minute, timer 3; `titleFriendStep`
@@ -377,7 +380,7 @@ planned, so the player must not follow the friend out.
   The PNG has no markers (no start or background), only object paths;
   objects start over at a load (the script lists those on screen then)
   and may not be cut by a level's edge (error). All credits levels share
-  one id, `CREDITS_ID` 15 (the next new level is id 16); in the `LEVEL_*`
+  one id, `CREDITS_ID` 15 (the next new level is id 19); in the `LEVEL_*`
   enum keep them last (new levels go before `LEVEL_CREDITS`, in
   `levels.asm` and `levelNext` too). A wider PNG only needs a rebuild.
   Bad Disk spins (silent; `creditsDisk` / `creditsSpin`, sprite 0 with
@@ -409,7 +412,7 @@ planned, so the player must not follow the friend out.
   ca65's `.org` isn't per segment, so the code saves `codeOrg = *` and
   restores `.org codeOrg` after the include. Garbage until `gameStart` →
   `startLevel(0)` copies level 0 in.
-- **Stored levels** are RLE packed inside the binary. `src/levels.asm`
+- **Stored levels** are LZ packed inside the binary. `src/levels.asm`
   (each level inside its `.proc levelNData`, back to back in level
   order, `LEVEL_SIZE` = `$D00` each; a `Level` macro line per level
   asserts size and position) links with `src/levels.cfg` into the raw
@@ -420,18 +423,20 @@ planned, so the player must not follow the friend out.
   game.asm includes before the level tables. `src/levelDefs.asm`
   (included by levels.asm and game.asm) has `OBJ_*`, `LEVEL_SIZE/PAGES`
   and the `LEVEL_*` enum + `LEVEL_COUNT`.
-- **RLE format:** per level, tokens with a control byte C: `$00–$7F` =
-  literal, the next C+1 bytes; `$80–$FF` = run, the next byte repeated
-  (C & `$7F`) + 2 times (2–129). No end marker: a stream unpacks to
-  exactly `LEVEL_SIZE` bytes. Encoder (greedy): runs ≥3 always, a run of
-  2 only when no literal is in progress. Row-major RLE (the background's
-  layout) packs the 9 current levels from 29,952 to 8,317 bytes (924
-  average, purple_1 the biggest at 1,208, yellow_1 the smallest at 626);
-  column-major was much worse. Busy art (vertical edges, speckles) packs
-  worse; the author said changing art for packing is a last resort.
+- **LZ format** (replaced RLE, 23,296 → 16,077 bytes for the same 22
+  levels): per level, tokens with a control byte C: `$00–$7F` = literal,
+  the next C+1 bytes; `$80–$FF` = match, (C & `$7F`) + 2 bytes (2–129)
+  copied from what is already unpacked, 1–256 bytes back; the next byte
+  = 256 − distance (`$FF` = 1 back = a run, `$80` = the same column a
+  byte row up). Matches may overlap what they write, so the copy must go
+  forward. No end marker: a stream unpacks to exactly `LEVEL_SIZE`
+  bytes. The packer finds the cheapest tokens (working backward; fewest
+  bytes, then fewest tokens). Tried and dropped: 2-byte distances (only
+  ~900 bytes less in all), a faster loop for runs (no faster: runs are
+  few). The author said changing art for packing is a last resort.
 - `startLevel(A)` → `copyLevel` (unpacks the stream into `$1000` until
-  `levelDataEnd`, using `mapPtr` source / `screenPtr` destination;
-  ~18 cycles/literal byte, ~13/run byte; 57–68K cycles = 3.3–4 frames
+  `levelDataEnd`, using `mapPtr` source / `screenPtr` destination /
+  `tilePtr` match; ~18 cycles/byte; 65–91K cycles = 3.8–5.3 frames
   per level, checked by running the assembled code in a small 6502
   emulator against levels.bin) → reset queue/timers, pick handler →
   `initObjects` → player start → `playerInit` → post
@@ -442,7 +447,9 @@ planned, so the player must not follow the friend out.
   8 `level_blue_2`, 9 `level_blue_3`, 10 `level_blue_boss`,
   11 `level_purple_2` (the author's, done for now), 12
   `level_yellow_boss`, 13 `level_green_3` (the author's, with geysers,
-  done for now), 14 `level_purple_boss` (appended; play order comes from `levelNext`). Procs are
+  done for now), 14 `level_purple_boss` (appended; play order comes from `levelNext`).
+  Then number ≠ id (id 15 = the credits): 15 `level_purple_3` (id 16),
+  16 `level_yellow_2` (id 17), 17 `level_yellow_3` (id 18), 18+ credits. Procs are
   `levelTitleData`, `levelWarpData`, `levelBlue1Data`, … Worlds: each has a
   friend whose color matches the world, 2–4 levels + a boss (planned).
   The boss level's dark green spike color is intentional.
@@ -647,8 +654,8 @@ planned, so the player must not follow the friend out.
   ticks, `playBubble`), Nibble falls, the cage (light blue: bars,
   floor and the way out along it, 34–39 × 42–46) → black, the friend
   drops a row onto row 46, `SND_SWITCH`, 60, `TUNE_TITLE`, its end + 60,
-  the pink friend (stood in the cage at (36,45): only 3 rows tall, so no
-  hops) cheers and runs off right through (39,46), then plugged purple, `DEFEATED_PURPLE`, the light blue path inside the left
+  the pink friend (hopping in the cage at (36,45) during the fight, author's
+  request; only 3 rows tall, so `friendLowHops`) cheers and runs off right through (39,46), then plugged purple, `DEFEATED_PURPLE`, the light blue path inside the left
   wall (columns 1–4, rows 34–47) → black, `geyserStop`, unlock; falling
   off → warp.
   Column 0 is wall (the author's), so Nibble walking left stops over the
@@ -673,13 +680,13 @@ planned, so the player must not follow the friend out.
   `Level` line; a `LEVEL_*` entry at the same position in the
   `levelDefs.asm` enum; a `levelNext` entry and a `levelHandlerLo/Hi`
   entry for its id in `game.asm`.
-- **Memory** (2026-12-06): the binary loads at `$2000` and ends at `$A930`
-  (asserted below `$BF00`): 5,584 bytes free. 18.3K of
-  the binary is packed levels (19, incl. 4 of credits). The remaining levels (yellow_2, yellow_3,
-  purple_3, a bigger yellow_1) should take ~3.6K (a playable level
-  averages ~1,060), leaving ~2K; the author expects them to need little
-  new code. If it runs out: better (LZ) packing first, or aux memory (as
-  in commit a7351ab).
+- **Memory** (2026-12-06, every level in, 3 of them placeholder copies):
+  the binary loads at `$2000` and ends at `$A030` (asserted at most
+  `$BF00`). `lineOffset` is page aligned, so the end moves in 256 byte
+  steps: 7,857 bytes really left for code and levels (`levelHandlerEnd`
+  to `$BE00`; debug build). 16,077 bytes are packed levels (22, incl. 4
+  of credits); a playable level is 540–960. If it ever runs out: aux
+  memory (as in commit a7351ab).
 
 ## Level PNG format (scripts/imageConvert.py --level)
 
@@ -987,11 +994,11 @@ enables:
 
 ## Open items
 
-- **Remaining game (author's plan, 2026-12-05):** yellow_1 (redesign),
-  yellow_2, yellow_3, purple_3. Done: the ending scene, title, warp, green 1–3 + boss, blue 1–3 +
-  boss, purple 1–2 + boss, yellow boss.
-- level_yellow_1 (ex level4, the bullet test level) will be redesigned by the author. Its
-  scrolling looks choppier (no dropped frames). Likely cause: long
+- **Remaining game:** the author edits the placeholders: purple_3 (a copy
+  of purple_2), yellow_2 and yellow_3 (copies of the new yellow_1). All
+  three are hooked up with `defaultEventHandler`. Everything else is done.
+- The old level_yellow_1 (ex level4, the bullet test level; since replaced by the
+  author's new one, not checked for this): its scrolling looked choppier (no dropped frames). Likely cause: long
   horizontal floors give no motion cue and the 1-pixel vertical walls jump
   their whole width each step; maybe NTSC edge fringing on gray/light
   blue. Untested ideas: AppleWin RGB vs TV mode, a black background copy;

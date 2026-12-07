@@ -3426,6 +3426,7 @@ timers:
     sta     cameraMode          ; CAMERA_FOLLOW
     sta     friendCount         ; no friends
     sta     friendStopHops
+    sta     friendLowHops
     sta     playerMinX          ; no left limit
     sta     playerHold          ; not held
     sta     geyserStop          ; geysers run
@@ -3479,13 +3480,16 @@ setHandler:
 ; copyLevel
 ;
 ; Unpack stored level A (0..LEVEL_COUNT-1) over the active level, from its
-; RLE stream (levelPackLo/Hi, levelsPacked.asm from packLevels.py).
+; LZ stream (levelPackLo/Hi, levelsPacked.asm from packLevels.py).
 ; Tokens: control byte C
 ;   $00-$7F  literal: the next C+1 bytes copied as is
-;   $80-$FF  run: the next byte repeated (C & $7F) + 2 times
+;   $80-$FF  match: (C & $7F) + 2 bytes copied from what is already
+;            unpacked, 1-256 bytes back; the next byte = 256 - distance
+;            ($FF = 1 back: a run, $80 = the same column a row up)
 ; until the active level is full (levelDataEnd, page aligned: no end
-; marker). ~18 cycles per literal byte, ~13 per run byte, ~40 per token
-; Uses mapPtr0/1 (source) and screenPtr0/1 (destination)
+; marker). ~18 cycles per byte, 65-91K per level (4-5 frames)
+; Uses mapPtr0/1 (source), screenPtr0/1 (destination) and tilePtr0/1
+; (match)
 ;-----------------------------------------------------------------------------
 
 .assert <levelDataEnd = 0, error, "copyLevel stops at a page boundary"
@@ -3505,7 +3509,7 @@ setHandler:
 token:
     ldy     #0
     lda     (mapPtr0),y         ; control byte
-    bmi     run
+    bmi     match
 
     tax                         ; literal: C+1 bytes
     inc     mapPtr0             ; skip the control byte
@@ -3525,19 +3529,25 @@ literal:
     inc     mapPtr1
     bcs     advance             ; always
 
-run:
-    and     #$7F                ; X = count - 2
+match:
+    and     #$7F
     tax
+    inx                         ; X = count - 1
     iny
-    lda     (mapPtr0),y         ; the byte to repeat
-    ldy     #0
-runLoop:
-    sta     (screenPtr0),y      ; X+1 times...
+    lda     (mapPtr0),y         ; tilePtr = destination - 256 + next byte
+    clc
+    adc     screenPtr0
+    sta     tilePtr0
+    lda     screenPtr1
+    adc     #$FF
+    sta     tilePtr1
+    dey                         ; Y = 0
+matchLoop:
+    lda     (tilePtr0),y        ; forward, a byte at a time: a match may
+    sta     (screenPtr0),y      ;   overlap what it writes
     iny
     dex
-    bpl     runLoop
-    sta     (screenPtr0),y      ; ...plus 1 = count
-    iny
+    bpl     matchLoop           ; (X starts <= $80, $7F after dex)
     lda     mapPtr0             ; source += 2
     clc
     adc     #2
@@ -4555,7 +4565,8 @@ done:
 ;                 then FRIEND_RUN
 ;   FRIEND_RUN    a column right a step; hidden (gone) once off screen
 ;   FRIEND_GONE   hidden, done
-; startLevel clears them (friendCount = 0, friendStopHops = 0).
+; friendLowHops bit 7: FRIEND_HOP hops at most 2 rows, not 3 (a low cage).
+; startLevel clears them (friendCount, friendStopHops, friendLowHops = 0).
 ;-----------------------------------------------------------------------------
 
 FRIEND_TICKS        = 2         ; ticks per friend step
@@ -4665,6 +4676,10 @@ resting:
     bne     done
     jsr     random              ; rested: hop, random height
     and     #3
+    bit     friendLowHops
+    bpl     :+
+    and     #1                  ; 1 or 2 rows
+:
     tay
     lda     hopStart,y
     sta     friendHopPos,x
@@ -5073,10 +5088,10 @@ CREDITS_SPIN_TIMER  = 2
 CREDITS_SPIN_TICKS  = 8         ; ticks per frame of Bad Disk (8 frames)
 CREDITS_TICKS       = 12        ; ticks per column (5 columns a second)
 CREDITS_FAST_TICKS  = 6         ;   while the jump button is held
-CREDITS_LOAD_TICKS  = 4         ; frames a load takes (hidden in the wait)
+CREDITS_LOAD_TICKS  = 5         ; frames a load takes (hidden in the wait)
 CREDITS_END_HOLD    = 60        ; ticks on the last, black screen
 CREDITS_STEP        = LEVEL_WIDTH - 40
-.assert CREDITS_FAST_TICKS > CREDITS_LOAD_TICKS + 1, error, "CREDITS_FAST_TICKS is too short to hide a load"
+.assert CREDITS_FAST_TICKS >= CREDITS_LOAD_TICKS + 1, error, "CREDITS_FAST_TICKS is too short to hide a load"
 
 .proc   creditsEvents
 
@@ -5104,7 +5119,9 @@ start:
     lda     creditsTicks        ; (not inputState: startLevel's
     sec                         ;   unlockInput set it)
     sbc     #CREDITS_LOAD_TICKS + 1
-    bne     wait                ; always
+    bne     wait
+    ldx     currentLevel        ; the load took the whole wait
+    bcs     move                ; always (no borrow)
 
 step:
     ldx     currentLevel
@@ -7265,6 +7282,8 @@ notRespawn:
     sta     pbPhase
     lda     #SPRITE_HIDDEN
     sta     spriteY+PB_EYES
+    lda     #FRIEND_HOP         ; the friend starts hopping
+    sta     friendState+PB_FRIEND
     jsr     unlockInput
     jmp     pbLightLower        ; tail call (and the idle chomps)
 :
@@ -7296,8 +7315,10 @@ default:
     ldy     #PB_FRIEND_Y
     lda     #FRIEND_PURPLE_WORLD
     jsr     addFriend
-    lda     #FRIEND_STAND       ; the cage is only 3 rows tall: no hops
+    lda     #FRIEND_STAND       ; still until the fight starts
     sta     friendState,x
+    lda     #$80                ; the cage is only 3 rows tall: low hops
+    sta     friendLowHops
     ldx     #PB_EYES            ; the eyes (hidden: startLevel)
     lda     #PB_EYES_X
     sta     spriteX,x
@@ -7699,6 +7720,11 @@ beaten:
     jsr     lockInput           ; the outro: Nibble hangs in the air
     lda     #$80
     sta     playerHold
+    ldx     #PB_FRIEND          ; the friend stops and lands
+    lda     #FRIEND_STAND
+    sta     friendState,x
+    lda     friendBaseY,x
+    sta     actorY,x
     ldx     pbUpperObj
     jsr     switchOff
     ldx     pbLowerObj          ; the lower switch goes (it would sink)
@@ -8779,7 +8805,8 @@ WARP_FILL_Y     = 38            ; first row copied (even)
 WARP_HOP_Y      = 37            ; standing row of a rescued friend
 ; Hops: rows above the standing row, one entry per friend step, each
 ; ending with 0 (landed). hopStart is picked by random & 3, so 2 rows
-; high is twice as likely as 1 or 3
+; high is twice as likely as 1 or 3 (friendLowHops: only the first 2
+; entries, at most 2 rows)
 hopProfile:
 HOP_1 = * - hopProfile
                 .byte   1,1,1,0
@@ -8799,6 +8826,7 @@ friendHopPos:   .res    ACTOR_COUNT     ; hopProfile / cheerProfile index,
                                         ; $FF = resting
 friendHopWait:  .res    ACTOR_COUNT     ; friend steps left to rest
 friendStopHops: .byte   0       ; bit 7: hopping friends stand once landed
+friendLowHops:  .byte   0       ; bit 7: hops of at most 2 rows
 friendActive:   .byte   0       ; updateFriends: friends not gone
 friendIndex:    .byte   0
 friendTemp:     .byte   0
@@ -8899,7 +8927,7 @@ jumpVelEnd:
 
 ;-----------------------------------------------------------------------------
 ; Packed levels (levelsPacked.asm from packLevels.py: levelPackLo/Hi and the
-; RLE streams copyLevel unpacks)
+; LZ streams copyLevel unpacks)
 ;-----------------------------------------------------------------------------
 
 .include "levelsPacked.asm"
@@ -8918,15 +8946,18 @@ levelNext:
     .byte   LEVEL_PURPLE_2      ; purple_1
     .byte   LEVEL_GREEN_2       ; green_1
     .byte   LEVEL_GREEN_3       ; green_2
-    .byte   LEVEL_YELLOW_BOSS   ; yellow_1
+    .byte   LEVEL_YELLOW_2      ; yellow_1
     .byte   LEVEL_WARP          ; green_boss (bosses: back to the warp)
     .byte   LEVEL_BLUE_3        ; blue_2
     .byte   LEVEL_BLUE_BOSS     ; blue_3
     .byte   LEVEL_WARP          ; blue_boss
-    .byte   LEVEL_PURPLE_BOSS   ; purple_2
+    .byte   LEVEL_PURPLE_3      ; purple_2
     .byte   LEVEL_WARP          ; yellow_boss
     .byte   LEVEL_GREEN_BOSS    ; green_3
     .byte   LEVEL_WARP          ; purple_boss
+    .byte   LEVEL_PURPLE_BOSS   ; purple_3
+    .byte   LEVEL_YELLOW_3      ; yellow_2
+    .byte   LEVEL_YELLOW_BOSS   ; yellow_3
 .repeat CREDITS_COUNT - 1, I
     .byte   LEVEL_CREDITS + I + 1   ; credits (the cheat; creditsEvents
 .endrepeat                          ;   loads the next one itself)
@@ -8948,9 +8979,9 @@ creditsDiskX:
 ; Event handler of each level, indexed by levelId (the --id given to
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
-;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)
-levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents
-levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents
+;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_yellow_2       18 level_yellow_3
+levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    defaultEventHandler,    defaultEventHandler
+levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    defaultEventHandler,    defaultEventHandler
 levelHandlerEnd:
 LEVEL_ID_COUNT = levelHandlerHi - levelHandlerLo
 .assert CREDITS_ID = 15, error, "creditsEvents isn't at CREDITS_ID in levelHandlerLo/Hi"
@@ -9024,7 +9055,7 @@ linePage:
 ; ACTIVE segment (start2000.cfg: a memory area with no file), so its
 ; labels get their addresses there but its bytes aren't written, and the
 ; labels follow any header change. Garbage until gameStart's startLevel
-; unpacks level 0 into it. The stored levels are the RLE streams in
+; unpacks level 0 into it. The stored levels are the LZ streams in
 ; levelsPacked.asm (packLevels.py, from levels.asm).
 ACTIVE_LEVEL    = $1000
 

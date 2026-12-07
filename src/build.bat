@@ -21,6 +21,9 @@ python3 ..\scripts\imageConvert.py --level --id 11 ..\images\level_purple_2.png 
 python3 ..\scripts\imageConvert.py --level --id 12 ..\images\level_yellow_boss.png level_yellow_boss.png >  ..\build\level_yellow_boss.asm  || exit
 python3 ..\scripts\imageConvert.py --level --id 13 ..\images\level_green_3.png level_green_3.png >  ..\build\level_green_3.asm  || exit
 python3 ..\scripts\imageConvert.py --level --id 14 ..\images\level_purple_boss.png level_purple_boss.png >  ..\build\level_purple_boss.asm  || exit
+python3 ..\scripts\imageConvert.py --level --id 16 ..\images\level_purple_3.png level_purple_3.png >  ..\build\level_purple_3.asm  || exit
+python3 ..\scripts\imageConvert.py --level --id 17 ..\images\level_yellow_2.png level_yellow_2.png >  ..\build\level_yellow_2.asm  || exit
+python3 ..\scripts\imageConvert.py --level --id 18 ..\images\level_yellow_3.png level_yellow_3.png >  ..\build\level_yellow_3.asm  || exit
 python3 ..\scripts\diffFrames.py ..\images\level_purple_boss.png --window 2 2 35 38 --colors 8,13 --frame closed 0 --frame up2 47 --frame up3 87 --step pbJawOpen closed up2 --step pbJawShut up2 closed --step pbJawUp3 up2 up3 --step pbJawDown2 up3 up2 > ..\build\purpleJaw.asm  || exit
 
 :: End credits: any width, cut into as many levels as needed (all with the same id)
@@ -40,7 +43,7 @@ python3 ..\scripts\imageConvert.py --rect 0 0 64 8 --label yellowBoulder ..\imag
 ::   Assemble twice: 1 to generate listing, 2 to generate object
 ::---------------------------------------------------------------------------
 
-:: Levels: raw data (levels.bin), packed (RLE) into levelsPacked.asm for game.asm
+:: Levels: raw data (levels.bin), packed (LZ) into levelsPacked.asm for game.asm
 cl65 -I ..\src --asm-include-dir ..\build -t apple2 ..\src\levels.asm -o levels.bin -C ..\src\levels.cfg || exit
 python3 ..\scripts\packLevels.py levels.bin >  ..\build\levelsPacked.asm  || exit
 

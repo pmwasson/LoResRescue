@@ -5,7 +5,7 @@
 ;
 ; Every level, back to back in level number order (LEVEL_* in
 ; levelDefs.asm), LEVEL_SIZE bytes each. packLevels.py packs each one
-; (RLE) into levelsPacked.asm, which game.asm includes; startLevel's
+; (LZ) into levelsPacked.asm, which game.asm includes; startLevel's
 ; copyLevel unpacks one into the active level.
 ;
 ; Add a level: its PNG and a line in build.bat (generates build\name.asm),
@@ -80,6 +80,18 @@
 .include "level_purple_boss.asm"
 .endproc
 
+.proc levelPurple3Data
+.include "level_purple_3.asm"
+.endproc
+
+.proc levelYellow2Data
+.include "level_yellow_2.asm"
+.endproc
+
+.proc levelYellow3Data
+.include "level_yellow_3.asm"
+.endproc
+
 .include "creditsLevels.asm"    ; creditsData0.. (creditsConvert.py)
 
 levelsEnd:
@@ -105,6 +117,9 @@ levelsEnd:
     Level   levelYellowBossData, LEVEL_YELLOW_BOSS
     Level   levelGreen3Data,    LEVEL_GREEN_3
     Level   levelPurpleBossData, LEVEL_PURPLE_BOSS
+    Level   levelPurple3Data,   LEVEL_PURPLE_3
+    Level   levelYellow2Data,   LEVEL_YELLOW_2
+    Level   levelYellow3Data,   LEVEL_YELLOW_3
     Level   creditsData0,       LEVEL_CREDITS   ; (the rest follow it)
 
 .assert levelsEnd - levelTitleData::levelData = LEVEL_COUNT * LEVEL_SIZE, error, "a level is missing a Level line or LEVEL_* entry"
