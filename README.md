@@ -9,19 +9,40 @@ assembly and played entirely in **lo-res graphics**: the whole screen is
 ## The story
 
 Meet **Nibble**, a single white pixel: half a byte of screen memory, hence
-the name. One sunny day, while his colorful friends hop happily around,
-the earth opens up beneath them and they tumble into a vast underground
-labyrinth. Only Nibble is small enough and brave enough to go after them.
+the name. One sunny day, while his colorful friends **Peek**, **Poke**,
+**G-Sub** and **Prof. Himem** hop happily around, the earth opens up beneath
+them and they tumble into a vast underground labyrinth. Only Nibble is small
+enough and brave enough to go after them.
 
 The labyrinth has four worlds, green, blue, purple and yellow, and each
 friend fell into a different one. From the warp zone Nibble picks a world
 and drops in. To rescue his friend he'll have to run and jump through
-hand-drawn caverns full of spikes, moving platforms, crumbling ledges,
+hand-drawn caverns full of lava, moving platforms, crumbling ledges,
 poison drips, geysers and bullets, dropping deeper and deeper: fall off
 the bottom of the screen to reach the next level. At the bottom of each
-world a monster holds the friend captive. Beat it and the friend takes a
-shortcut back to safety, while Nibble heads back to the warp zone to find
+world a monster holds the friend captive. Beat it and the friend escapes
+to safety, while Nibble heads back to the warp zone to find
 the rest.
+
+### The friends
+
+| Friend | Color | Lost in |
+| --- | --- | --- |
+| **Peek** | Orange | Blue world |
+| **Poke** | Aqua | Green world |
+| **G-Sub** | Light blue | Yellow world |
+| **Prof. Himem** | Pink | Purple world |
+
+If the names sound familiar, you've probably typed them into Applesoft BASIC.
+
+### The bosses
+
+| Boss | World | |
+| --- | --- | --- |
+| **The Heap** | Green | A slime monster rising out of the ooze, under poison drips |
+| **D. Fragment** | Blue | A one-eyed giant who hops and throws boulders, standing on pillars you'll have to blow up |
+| **Breakpoint** | Purple | A giant skull whose jaw snaps shut on anyone in its mouth |
+| **Bad Disk** | Yellow | A boulder that chases you down a spiraling tunnel |
 
 > Lo-Res Rescue is a work in progress. Levels, features and controls may
 > change.
@@ -36,7 +57,7 @@ the rest.
   jump higher), gravity and landing,
   with moving platforms that carry you, push you and can crush you.
 - **Lots to dodge and use:**
-  - **Spikes:** each level picks its own deadly color.
+  - **Lava:** each level picks its own deadly color.
   - **Moving platforms:** horizontal and vertical. A gray one sleeps until
     you reach the checkpoint next to it, then gives you a ride back up.
   - **Crumbling ledges:** they flash, crack and fall away after you step on
@@ -50,12 +71,7 @@ the rest.
     walking into it. What it does depends on the level: open doors, make
     ghost platforms solid for a few seconds (listen to them tick), or hurt
     a boss. A gray switch does nothing right now.
-- **Four bosses**, each a different kind of fight:
-  - a slime monster rising out of the ooze, under poison drips;
-  - a one-eyed giant who hops and throws boulders, standing on pillars
-    you'll have to blow up;
-  - a boulder that chases you down a spiraling tunnel;
-  - a giant skull whose jaw snaps shut on anyone in its mouth.
+- **Four bosses**, each a different kind of fight.
 - **Little animated scenes:** the title page tells how Nibble's friends
   fell into the labyrinth, with the camera panning over to watch, the warp
   zone shows each friend dropping into their world, and every boss has an
@@ -72,12 +88,12 @@ the rest.
 | --- | --- |
 | Title | It's playable: walk right to find your friends, watch them fall, then jump into the hole after them to start |
 | Warp zone | Four holes, one per world. Drop into one to start that world; a beaten world's hole is filled in and its friend hops beside it |
-| Green world | 3 levels and the slime monster |
-| Blue world | 3 levels and the one-eyed giant |
-| Purple world | 2 levels and the skull |
-| Yellow world | 1 level and the boulder run (more levels to come) |
+| Green world | 3 levels and The Heap |
+| Blue world | 3 levels and D. Fragment |
+| Purple world | 2 levels and Breakpoint (one more level to come) |
+| Yellow world | 1 level and Bad Disk (more levels to come) |
 
-Falling off the bottom of a level takes you to the next one. Dying (spikes,
+Falling off the bottom of a level takes you to the next one. Dying (lava,
 poison, bullets, boulders or being crushed) freezes the screen for a moment,
 with a blinking pixel where you died, then sends you back to the start of
 the level or to the last checkpoint you touched. Lives are unlimited.
@@ -206,8 +222,8 @@ rectangle that changed, ready to copy into the level when the frame
 plays. The title page's opening hole is made this way, from
 `images/level_title_hole1.png` to `level_title_hole3.png`. For frames drawn
 side by side in the level image itself, `scripts/diffFrames.py` writes code
-that changes only the bytes that differ between two frames: that's how the
-skull's jaw moves.
+that changes only the bytes that differ between two frames: that's how
+Breakpoint's jaw moves.
 
 ## Project layout
 
@@ -218,6 +234,11 @@ skull's jaw moves.
 | `scripts/` | image/level converter, level packer, frame differ, jump table generator |
 | `disk/` | the playable disk image and the blank ProDOS template |
 | `build/` | generated files (not in git) |
+
+## More Apple II games
+
+For more about Lo-Res Rescue, and more exciting games for your Apple II,
+visit **[lasermego.com/a2sw](https://www.lasermego.com/a2sw)**.
 
 ## License
 
