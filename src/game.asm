@@ -82,7 +82,7 @@ loop:
     ; Draw page 1 (page 2 is showing)
     jsr     gameTick
     jsr     drawScreen1
-    jsr     drawBulletWarnings
+    jsr     drawOverlays
     jsr     drawActors
     jsr     drawSprites
     jsr     drawPlayer
@@ -98,7 +98,7 @@ loop:
     ; Draw page 2 (page 1 is showing)
     jsr     gameTick
     jsr     drawScreen2
-    jsr     drawBulletWarnings
+    jsr     drawOverlays
     jsr     drawActors
     jsr     drawSprites
     jsr     drawPlayer
@@ -1011,21 +1011,26 @@ done:
 
 
 ;-----------------------------------------------------------------------------
-; drawBulletWarnings
+; drawOverlays
 ;
-; Flash a white pixel at the start (objMin) of each bullet that fires
+; Object pixels drawn on the screen only, so they aren't solid:
+; Ghost switches (drawGhostSwitch), and flash a white pixel at the start (objMin) of each bullet that fires
 ; within BULLET_WARN ticks (timer objDir in BULLET_WAIT-BULLET_WARN ..
-; BULLET_WAIT-1), on for 4 ticks, off for 4. Drawn on the screen only,
-; so it isn't solid. Uses objIndex
+; BULLET_WAIT-1), on for 4 ticks, off for 4. Uses objIndex
 ;-----------------------------------------------------------------------------
 
-.proc   drawBulletWarnings
+.proc   drawOverlays
 
     ldx     #0
 loop:
     cpx     objCount
     bcs     done
     lda     objType,x
+    cmp     #OBJ_GHOST_SWITCH
+    bne     notGhost
+    jsr     drawGhostSwitch
+    jmp     next
+notGhost:
     cmp     #OBJ_BULLET
     bne     next
     lda     objDir,x
@@ -1052,6 +1057,46 @@ done:
     rts
 
 .endproc
+
+; Draw ghost switch X like a solid one: 3 pixels of its color, or white
+; while it flashes after a press. Preserves X
+.proc   drawGhostSwitch
+
+    stx     objIndex
+    lda     objX,x
+    sta     ghostSwitchCol
+    lda     objY,x
+    sta     ghostSwitchRow
+    lda     #2
+    sta     ghostSwitchLeft
+    lda     #COLOR_PLAYER       ; white
+    ldy     objDir,x
+    bne     :+                  ; flashing
+    lda     objColor,x
+:
+    sta     plotColorValue
+pixel:
+    lda     ghostSwitchCol
+    ldx     ghostSwitchRow
+    jsr     plotColor
+    ldx     objIndex
+    lda     objMax,x            ; height
+    cmp     #2
+    bcs     vertical
+    inc     ghostSwitchCol      ; (plotColor wraps it)
+    bne     step                ; always
+vertical:
+    inc     ghostSwitchRow
+step:
+    dec     ghostSwitchLeft
+    bpl     pixel
+    rts                         ; X = objIndex
+
+.endproc
+
+ghostSwitchCol: .byte   0       ; drawGhostSwitch: pixel being drawn
+ghostSwitchRow: .byte   0
+ghostSwitchLeft:.byte   0       ;   pixels left after it
 
 ;-----------------------------------------------------------------------------
 ; drawPlayer
@@ -1399,6 +1444,7 @@ DEATH_BOULDER       = 5         ; a boulder sprite touched the player
 SWITCH_TOP          = 0         ; EVT_SWITCH Y: stood, walked or landed on it
 SWITCH_BELOW        = 1         ; head bump from below
 SWITCH_SIDE         = 2         ; walked or jumped into its side
+SWITCH_INSIDE       = 3         ; entered it (a ghost switch)
 
 EVENT_QUEUE_SIZE    = 8         ; power of 2, holds EVENT_QUEUE_SIZE-1 events
 TIMER_COUNT         = 5         ; level timers (startTimer): 0 tunes, 1..4 ghosts
@@ -1939,6 +1985,10 @@ bump:                           ; stay in this row at its top edge
 ;       objDir          timer
 ;       objPhase        ticks from the bottom to the top (geyserInit)
 ;
+;   OBJ_GHOST_SWITCH  like OBJ_SWITCH (same fields) but not solid or in the
+;               background: drawn by drawOverlays, pressed by going through
+;               it (checkGhostSwitch)
+;
 ;   OBJ_SWITCH  3 solid pixels, horizontal or vertical (in the level
 ;               data, so it is solid like any background)
 ;       objX, objY      top left
@@ -1990,6 +2040,8 @@ mod:
     sta     objOnColor,x
     lda     objType,x
     beq     next                ; OBJ_NONE: empty slot
+    cmp     #OBJ_GHOST_SWITCH
+    beq     next                ; never in the background (drawOverlays)
     cmp     #OBJ_CHECKPOINT
     beq     column
     cmp     #OBJ_BULLET
@@ -2509,6 +2561,11 @@ notBullet:
     jsr     checkSwitch
     jmp     next
 notSwitch:
+    cmp     #OBJ_GHOST_SWITCH
+    bne     notGhostSwitch
+    jsr     checkGhostSwitch
+    jmp     next
+notGhostSwitch:
     cmp     #OBJ_HPLAT
     beq     platform
     cmp     #OBJ_VPLAT
@@ -3059,6 +3116,42 @@ press:
 .endproc
 
 ;-----------------------------------------------------------------------------
+; checkGhostSwitch
+;
+; Ghost switch X (= objIndex) is pressed when the player enters it: it
+; isn't solid, so they go on through it. Posts EVT_SWITCH (X = object,
+; Y = SWITCH_INSIDE) and sets objMin until they are out of it. In a shaft
+; too tall to jump back up (6 rows or more from it down to the player's
+; row at the bottom) it's a press that can't be avoided or repeated
+;-----------------------------------------------------------------------------
+
+.proc   checkGhostSwitch
+
+    lda     objDir,x            ; flashing? (drawGhostSwitch)
+    beq     :+
+    dec     objDir,x
+:
+    bit     playerActive
+    bpl     done                ; dead / fell off
+    lda     playerXHi
+    ldy     playerYHi
+    jsr     cellInObject
+    bcs     inside
+    lda     #0                  ; out of it: can be pressed again
+    sta     objMin,x
+done:
+    rts
+inside:
+    lda     objMin,x
+    bne     done                ; still inside from before
+    inc     objMin,x
+    ldy     #SWITCH_INSIDE
+    lda     #EVT_SWITCH
+    jmp     postEvent           ; tail call (X = object)
+
+.endproc
+
+;-----------------------------------------------------------------------------
 ; pressSwitch
 ;
 ; Feedback for a switch press that counts (X = the switch object): the
@@ -3070,7 +3163,9 @@ press:
 ; a ghost that is still running), before its own sound (which replaces
 ; the click)
 ;
-; paintSwitch: paint switch X's pixels color A. Preserves X
+; paintSwitch: paint switch X's pixels color A (nothing for a ghost
+; switch: it isn't in the background, and white would block the way;
+; drawGhostSwitch shows its flash and color). Preserves X
 ; switchOff / switchOn (X = switch): handlers show a switch that does
 ; nothing right now (a ghost running, not the one to press, a beaten
 ; boss) gray (SWITCH_OFF_COLOR), and an active one in its own color from
@@ -3113,6 +3208,9 @@ done:
 .endproc
 
 .proc   paintSwitch
+    ldy     objType,x
+    cpy     #OBJ_GHOST_SWITCH
+    beq     done
     sta     switchPaint
     stx     switchIndex
     lda     objMax,x            ; height
@@ -3134,6 +3232,7 @@ col:
     dec     switchRows
     bne     row
     ldx     switchIndex
+done:
     rts
 .endproc
 
@@ -8389,6 +8488,148 @@ crush:
 .endproc
 
 ;-----------------------------------------------------------------------------
+; flipEvents
+;
+; Event handler for a logic puzzle level (level_yellow_2): every press of
+; any switch flips the whole level, medium blue (solid) <-> pink (open: the
+; level's shadow color, so it needs the ring marker), with a clunk. There
+; is no timer and no table of rectangles: every medium blue or pink pixel
+; is a door or a ledge, so don't use those colors for anything else
+; (moving objects included: they are redrawn in objColor).
+;
+; EVT_LEVEL_START lists the background bytes that have either color
+; (flipFind), so a press only visits those. A flipped pixel is still one
+; of the two, so the list stays right. At most FLIP_MAX bytes (a byte = 1
+; column x 2 rows; the debug build BRKs if there are more)
+;
+; flipState bit 7 = flipped from the way the level is drawn. A checkpoint
+; saves it and a respawn goes back to the saved one (the start: as drawn),
+; so dying or Return can't carry a flip back to the respawn point
+;-----------------------------------------------------------------------------
+
+FLIP_SOLID          = $6        ; medium blue
+FLIP_OPEN           = $B        ; pink
+FLIP_MAX            = 255       ; bytes in the list
+flipListLo          = $1D00     ; their addresses: free RAM between the
+flipListHi          = $1E00     ;   active level and the binary
+.assert flipListLo >= ACTIVE_LEVEL + LEVEL_SIZE, error, "flip list overlaps the active level"
+.assert flipListHi + 256 <= $2000, error, "flip list overlaps the binary"
+
+.proc   flipEvents
+
+    cmp     #EVT_SWITCH
+    beq     press
+    cmp     #EVT_RESPAWN
+    beq     respawn
+    cmp     #EVT_CHECKPOINT
+    beq     checkpoint
+    cmp     #EVT_LEVEL_START
+    bne     default
+    lda     #0                  ; as drawn (the level copy is fresh)
+    sta     flipState
+    sta     flipSaved
+    jmp     flipFind            ; tail call
+
+checkpoint:
+    lda     flipState
+    sta     flipSaved
+    lda     #EVT_CHECKPOINT
+default:
+    jmp     defaultEventHandler ; tail call
+
+respawn:
+    lda     flipState
+    cmp     flipSaved
+    bne     flipLevel           ; tail call
+    rts
+
+press:
+    jsr     pressSwitch         ; flash (the clunk replaces the click)
+    ; fall through to flipLevel
+.endproc
+
+; Flip the level: exchange FLIP_SOLID and FLIP_OPEN in the listed bytes
+; (~42 cycles each)
+.proc   flipLevel
+    lda     flipState
+    eor     #$80
+    sta     flipState
+    ldx     flipCount
+    beq     flipped
+loop:
+    lda     flipListLo-1,x
+    sta     mapPtr0
+    lda     flipListHi-1,x
+    sta     mapPtr1
+    ldy     #0
+    lda     (mapPtr0),y
+    tay
+    lda     flipTable,y
+    ldy     #0
+    sta     (mapPtr0),y
+    dex
+    bne     loop
+flipped:
+    lda     #SND_CLUNK
+    jsr     playSound
+    bit     playerActive
+    bpl     done
+    ldx     playerXHi           ; something closed on the player?
+    ldy     playerYHi
+    jsr     isSolid
+    bcc     done
+    jmp     ghostPushOut        ; tail call
+done:
+    rts
+.endproc
+
+; List the background bytes with a FLIP_SOLID or FLIP_OPEN pixel
+; (flipTable changes them) in flipListLo/Hi, flipCount
+.proc   flipFind
+    ldx     #0                  ; X = bytes found
+    stx     mapPtr0             ; (background is page aligned)
+    lda     #>background
+    sta     mapPtr1
+    ldy     #0
+loop:
+    sty     tempZP
+    lda     (mapPtr0),y
+    tay
+    cmp     flipTable,y
+    beq     next                ; neither color
+    cpx     #FLIP_MAX
+    bcs     full
+    lda     tempZP
+    sta     flipListLo,x
+    lda     mapPtr1
+    sta     flipListHi,x
+    inx
+next:
+    ldy     tempZP
+    iny
+    bne     loop
+    inc     mapPtr1
+    lda     mapPtr1
+    cmp     #>levelDataEnd
+    bcc     loop
+done:
+    stx     flipCount
+    rts
+full:
+.if ::DEBUG
+    brk                         ; more than FLIP_MAX bytes to flip
+.else
+    bcs     done                ; always: the rest won't flip
+.endif
+.endproc
+
+; Each background byte (2 pixels) with the two colors exchanged
+flipTable:
+.repeat 256, I
+    .byte   I ^ ((((I & $0F) = FLIP_SOLID) + ((I & $0F) = FLIP_OPEN)) * (FLIP_SOLID ^ FLIP_OPEN)) ^ ((((I >> 4) = FLIP_SOLID) + ((I >> 4) = FLIP_OPEN)) * ((FLIP_SOLID ^ FLIP_OPEN) << 4))
+.endrepeat
+
+;-----------------------------------------------------------------------------
 ; Timers
 ;
 ; TIMER_COUNT level timers counting down once per tick (60 per second).
@@ -8687,6 +8928,9 @@ ghostFirst:     .byte   0       ; ghostEvents: the level's first ghost row
 ghostLevelCount:.byte   0       ; ghostEvents: the level's number of ghosts (0 = none)
 ghostSwitchObj: .byte   0       ; ghostEvents: the switch object pressed
 ghostObj:       .res    GHOST_COUNT ; ghostEvents: per ghost row, its switch object
+flipState:      .byte   0       ; flipEvents: bit 7 = flipped from the way it's drawn
+flipSaved:      .byte   0       ; flipEvents: flipState to respawn with
+flipCount:      .byte   0       ; flipEvents: bytes in flipListLo/Hi
 switchPaint:    .byte   0       ; paintSwitch: color
 switchIndex:    .byte   0       ; paintSwitch: object
 switchRows:     .byte   0       ; paintSwitch: rows left
@@ -8980,8 +9224,8 @@ creditsDiskX:
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
 ;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_yellow_2       18 level_yellow_3
-levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    defaultEventHandler,    defaultEventHandler
-levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    defaultEventHandler,    defaultEventHandler
+levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler
+levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler
 levelHandlerEnd:
 LEVEL_ID_COUNT = levelHandlerHi - levelHandlerLo
 .assert CREDITS_ID = 15, error, "creditsEvents isn't at CREDITS_ID in levelHandlerLo/Hi"

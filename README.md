@@ -90,8 +90,8 @@ If the names sound familiar, you've probably typed them into Applesoft BASIC.
 | Warp zone | Four holes, one per world. Drop into one to start that world; a beaten world's hole is filled in and its friend hops beside it |
 | Green world | 3 levels and The Heap |
 | Blue world | 3 levels and D. Fragment |
-| Purple world | 2 levels and Breakpoint (one more level to come) |
-| Yellow world | 1 level and Bad Disk (more levels to come) |
+| Purple world | 3 levels and Breakpoint |
+| Yellow world | 3 levels and Bad Disk |
 
 Falling off the bottom of a level takes you to the next one. Dying (lava,
 poison, bullets, boulders or being crushed) freezes the screen for a moment,

@@ -70,7 +70,10 @@ APPLE2_PALETTE = [
 #               Pressing it posts EVT_SWITCH (what it does is up to the
 #               level's event handler). Not white, the background or the
 #               spike color. A lone pixel 2 away from two others is an
-#               error (can't tell which pair is the switch)
+#               error (can't tell which pair is the switch).
+#               With the shadow color between the markers it's a ghost
+#               switch: not solid, drawn (aqua) by the game, pressed by
+#               going through it (for a shaft 3 pixels wide)
 #     3x3 L    lock the screen (no scrolling): the left column and bottom
 #               row of a 3x3. Its middle column is the screen's center
 #               column (20), so wall in the 40 columns around it. Becomes
@@ -135,6 +138,7 @@ MARK_PATH2 = (255, 0,   128)    # rose       (palette index 18)
 MARKERS = {MARK: 'mark', MARK_PATH: 'path', MARK_PATH2: 'path2'}
 PATH_MARKERS = ('path', 'path2')
 
+COLOR_GHOST_SWITCH = 0xE         # ghost switches are aqua, like the others
 COLOR_WHITE = 0xF                # a lone white pixel marks the player start
 
 LEVEL_W, LEVEL_H = 128, 48
@@ -526,10 +530,17 @@ def convert_level(infile, outfile, level_id):
     for x, y, w, h in switches:
         mx, my = x + w // 2, y + h // 2     # center pixel
         color = pix[my][mx]
+        if shadow != bg and color == shadow:    # ghost switch: open, drawn by the game
+            for dy in range(h):
+                for dx in range(w):
+                    pix[y + dy][x + dx] = bg
+            objects.append(dict(type='OBJ_GHOST_SWITCH', x=x, y=y, width=w,
+                                color=COLOR_GHOST_SWITCH, min=0, max=h, dir=0))
+            continue
         if not isinstance(color, int) or color in (bg, spike, shadow, COLOR_WHITE):
             raise LevelError(f"switch at ({x},{y}) needs an Apple II color in its center "
-                             f"({mx},{my}) that isn't the background, the spike color, "
-                             f"the shadow color or white")
+                             f"({mx},{my}) that isn't the background, the spike color "
+                             f"or white (the shadow color makes a ghost switch)")
         for dy in range(h):
             for dx in range(w):
                 pix[y + dy][x + dx] = color

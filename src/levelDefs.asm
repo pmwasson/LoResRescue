@@ -14,6 +14,7 @@ OBJ_DRIP            = 5         ; drip falling from the ceiling
 OBJ_BULLET          = 6         ; bullet fired along a horizontal path
 OBJ_SWITCH          = 7         ; 3 pixel switch: posts EVT_SWITCH when pressed
 OBJ_GEYSER          = 8         ; column shooting up from its pixel and back
+OBJ_GHOST_SWITCH    = 9         ; switch pressed by passing through it (not solid)
 
 ; Every level is the same size, page aligned (asserted in levels.asm and
 ; game.asm)

@@ -64,7 +64,7 @@ planned, so the player must not follow the friend out.
 - **Display:** 60Hz double buffering. `gameLoop` per page: `gameTick`
   (`readInput`, `moveObjects`, `playerUpdate`, `checkObjects`,
   `checkRegions`, `updateTimers`, `processEvents`, `updateScrollOffset`),
-  `drawScreen1/2`, `drawBulletWarnings`, `drawActors`, `drawSprites`, `drawPlayer`,
+  `drawScreen1/2`, `drawOverlays`, `drawActors`, `drawSprites`, `drawPlayer`,
   `drawDeathSpot`, (`drawSpillFlash` in debug), `waitVBL`, flip.
 - **Death freeze:** the default `EVT_PLAYER_DEATH` handler sets
   `deathTicks` = `DEATH_TICKS` (20, 1/3 s) instead of respawning. While
@@ -169,7 +169,7 @@ planned, so the player must not follow the friend out.
 | `EVT_FALL_OFF` 2 | column | | posts `EVT_LEVEL_END` |
 | `EVT_PLAYER_DEATH` 3 | `DEATH_SPIKE/CRUSH/DRIP/BULLET/KEY/BOULDER` | | death sound, freeze (`deathTicks`), then `respawnPlayer`; KEY = Return: quietly, at once |
 | `EVT_CHECKPOINT` 4 | object | | checkpoint sound |
-| `EVT_SWITCH` 5 | object | `SWITCH_TOP/BELOW/SIDE` | `pressSwitch` (flash + click; otherwise acts as background) |
+| `EVT_SWITCH` 5 | object | `SWITCH_TOP/BELOW/SIDE/INSIDE` | `pressSwitch` (flash + click; otherwise acts as background) |
 | `EVT_TIMER` 6 | timer | | `TUNE_TIMER` (0): `tuneTimer` (next note); others nothing |
 | `EVT_SOUND_END` 7 | `SND_*` | | nothing (not posted when a sound is replaced) |
 | `EVT_TUNE_END` 8 | `TUNE_*` | | nothing (posted after the last note + gap) |
@@ -668,6 +668,27 @@ planned, so the player must not follow the friend out.
   against the PNG), lower ignored while armed, time-out, chomp crush,
   push down, lift, 3 hits (lake), the outro to the end, the exit to the
   warp, the right edge wall.
+- **level_yellow_2** (id 17, `flipEvents`; a logic puzzle, the author's
+  idea): every press of any switch exchanges medium blue (solid) and pink
+  (open, the shadow color: needs the ring) in the whole background
+  (`flipLevel`, a 256 byte `flipTable`). `EVT_LEVEL_START` lists the
+  background bytes with either color (`flipFind`; `flipListLo/Hi` at
+  `$1D00`/`$1E00`, at most `FLIP_MAX` 255, debug `BRK` if more), so a
+  press only visits those: ~42 cycles/byte, aim for ≤ ~120 bytes to fit a
+  frame (the example has 46). No timer, no rectangles: doors and ledges can move in the art
+  without code changes, but use those two colors for nothing else (moving
+  objects included). Switches never go gray. `flipState` bit 7 = flipped;
+  `EVT_CHECKPOINT` saves it, `EVT_RESPAWN` goes back to the saved one
+  (start = as drawn). The PNG is Claude's 4-room example, for the author
+  to replace: Left (switch), Start, Right (switch) over a Cellar; the exit
+  hatch is the ring. Ghost switches under Right's hatch (91–93, row 26: a
+  trap, the Cellar's exit shuts again) and under the chute in Start (50–52,
+  row 26). Solution: Left switch, drop, climb to Start, down the chute,
+  exit. Played through by a script in the emulator.
+  Planning: rooms = nodes, doors = edges marked always / 0 (drawn pink) /
+  1 (drawn blue), switches = moves between a room's two states; ledges are
+  the reverse (a blue one is usable in 0). A ghost switch in a drop = a
+  one-way edge that also changes the state.
 - **Color conventions** (author's, all worlds except yellow): moving
   platforms light blue, checkpoints yellow, crumbling ledges orange,
   switches aqua (gray when inactive, set by code), drips = the spike color (poison). Spike colors: blue and
@@ -684,7 +705,8 @@ planned, so the player must not follow the friend out.
   the binary loads at `$2000` and ends at `$A030` (asserted at most
   `$BF00`). `lineOffset` is page aligned, so the end moves in 256 byte
   steps: 7,857 bytes really left for code and levels (`levelHandlerEnd`
-  to `$BE00`; debug build). 16,077 bytes are packed levels (22, incl. 4
+  to `$BE00`; debug build). Below the binary, `$0C00`–`$0FFF` and
+  `$1F00`–`$1FFF` are free too (not loaded: garbage at startup). 16,077 bytes are packed levels (22, incl. 4
   of credits); a playable level is 540–960. If it ever runs out: aux
   memory (as in commit a7351ab).
 
@@ -709,7 +731,7 @@ neighbors). White blobs are ordinary pixels. Not directly on a spike.
 | Shape | Meaning |
 | --- | --- |
 | 1 pixel | spike color = pixel to its left; becomes a spike (at most one that isn't a switch end; none = no spikes, `levelSpikeColor` = `$FF`, which matches no color, so the engine needs no check; the converter notes it on stderr. Title and warp have none) |
-| two 1 pixel markers, 2 apart in a row or column | switch: the pixel between is the switch color (not white, background or spike); becomes 3 solid pixels. A lone pixel 2 from two others is an error |
+| two 1 pixel markers, 2 apart in a row or column | switch: the pixel between is the switch color (not white, background or spike); becomes 3 solid pixels. A lone pixel 2 from two others is an error. Shadow color between = ghost switch (aqua, not solid; see Objects) |
 | 2×2 | background color = pixel left of its top left (exactly one) |
 | 1w×2h | checkpoint: bottom 2 pixels of a column ≥3 tall on solid ground |
 | 2w×1h | crumbling ledge: 2 end pixels of a 1-high row ≥3 wide |
@@ -775,7 +797,7 @@ deleted `title.png`).
 ## Objects
 
 Types: `OBJ_NONE=0`, `HPLAT=1`, `VPLAT=2`, `CHECKPOINT=3`, `LEDGE=4`,
-`DRIP=5`, `BULLET=6`, `SWITCH=7`, `GEYSER=8`. Each platform moves once every
+`DRIP=5`, `BULLET=6`, `SWITCH=7`, `GEYSER=8`, `GHOST_SWITCH=9`. Each platform moves once every
 `PLAT_TICKS=12` ticks, on the tick given by `objPhase` = starting row mod
 12 (a 30-byte table in game memory, set by `initObjects`), so the drawing
 is spread over frames and platforms starting in the same row stay in
@@ -870,6 +892,14 @@ platforms; tested).
   Emulator-tested: blue_2, blue_3 (gray after the flash, back on 481
   ticks later; with switches recolored light green/yellow they come
   back in their own colors), the blue boss, the green boss.
+- **Ghost switch** (the author's idea, for flip puzzles): not solid, posts
+  `EVT_SWITCH` (`SWITCH_INSIDE`) when the player enters it, re-armed once
+  they're out. Never in the background (`paintSwitch` skips it):
+  `drawOverlays` (was `drawBulletWarnings`) draws it steady
+  aqua like a solid switch (author's choice, replacing a flicker: falling
+  through shows what it is), white for `SWITCH_FLASH` after a press. For a 3-wide shaft, at least 6 rows above
+  the player's row at the bottom, so it can't be avoided or repeated.
+  Emulator-tested.
 
 ## Sound
 
@@ -995,8 +1025,8 @@ enables:
 ## Open items
 
 - **Remaining game:** the author edits the placeholders: purple_3 (a copy
-  of purple_2), yellow_2 and yellow_3 (copies of the new yellow_1). All
-  three are hooked up with `defaultEventHandler`. Everything else is done.
+  of purple_2), yellow_2 (Claude's flip puzzle example) and yellow_3
+  (a copy of yellow_1). purple_3 and yellow_3 use `defaultEventHandler`. Everything else is done.
 - The old level_yellow_1 (ex level4, the bullet test level; since replaced by the
   author's new one, not checked for this): its scrolling looked choppier (no dropped frames). Likely cause: long
   horizontal floors give no motion cue and the 1-pixel vertical walls jump
