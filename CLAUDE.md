@@ -287,8 +287,9 @@ planned, so the player must not follow the friend out.
   `lineOffset` table, so they fill its padding; one entry per level, asserted):
   the level `advanceLevel` goes to (falling off by default, the Space
   cheat). green_1 → green_2 → green_3 → green_boss; blue_1 → blue_2 → blue_3 →
-  blue_boss; purple_1 → purple_2 → purple_3 → purple_boss; yellow_1 →
-  yellow_2 → yellow_3 → yellow_boss; bosses → warp.
+  blue_boss; purple_1 → purple_2 → purple_boss (purple_3 skipped for now); yellow_1 →
+  yellow_boss (yellow_2, yellow_3 skipped for now; their levelNext
+  entries still chain to the boss); bosses → warp.
 - **Ghosts** (`ghostEvents`, the handler of level_blue_2 and
   level_blue_3): timed color swaps, one row per switch in the shared
   `ghost*` tables (`ghostLevel` = levelId, `ghostSwitchX` = the switch's
@@ -760,6 +761,13 @@ touch). Fill the pixels the object sweeps but doesn't start on:
 - More than 30 objects is an error.
 
 ## Level design hints (player reach)
+
+**Never stuck** (author's rule, every level): the player must never have to
+press Return, or even know about it. From every place (and, in a flip
+puzzle, every state) they can reach, there must be a way on, or a death
+that respawns them somewhere with one. yellow_2 has no way to die and no
+checkpoints, so there every reachable room and state needs a route to the
+exit without Return.
 
 Simulated from the jump table, 8.8 positions and the tick order (X, jump,
 Y), over every subpixel start:

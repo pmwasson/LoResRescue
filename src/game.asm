@@ -9190,12 +9190,12 @@ levelNext:
     .byte   LEVEL_PURPLE_2      ; purple_1
     .byte   LEVEL_GREEN_2       ; green_1
     .byte   LEVEL_GREEN_3       ; green_2
-    .byte   LEVEL_YELLOW_2      ; yellow_1
+    .byte   LEVEL_YELLOW_BOSS   ; yellow_1 (yellow_2, yellow_3 skipped for now)
     .byte   LEVEL_WARP          ; green_boss (bosses: back to the warp)
     .byte   LEVEL_BLUE_3        ; blue_2
     .byte   LEVEL_BLUE_BOSS     ; blue_3
     .byte   LEVEL_WARP          ; blue_boss
-    .byte   LEVEL_PURPLE_3      ; purple_2
+    .byte   LEVEL_PURPLE_BOSS   ; purple_2 (purple_3 skipped for now)
     .byte   LEVEL_WARP          ; yellow_boss
     .byte   LEVEL_GREEN_BOSS    ; green_3
     .byte   LEVEL_WARP          ; purple_boss
