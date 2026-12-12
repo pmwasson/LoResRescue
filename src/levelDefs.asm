@@ -42,7 +42,7 @@ LEVEL_PAGES         = LEVEL_SIZE / 256
     LEVEL_GREEN_3               ; 13
     LEVEL_PURPLE_BOSS           ; 14
     LEVEL_PURPLE_3              ; 15 (id 16: the credits have id 15)
-    LEVEL_YELLOW_2              ; 16 (id 17)
+    LEVEL_PUZZLE_1              ; 16 (id 17)
     LEVEL_YELLOW_3              ; 17 (id 18)
     LEVEL_CREDITS               ; 18 end credits: CREDITS_COUNT levels
     LEVEL_COUNT = LEVEL_CREDITS + CREDITS_COUNT

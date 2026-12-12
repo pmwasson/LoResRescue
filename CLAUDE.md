@@ -288,8 +288,8 @@ planned, so the player must not follow the friend out.
   the level `advanceLevel` goes to (falling off by default, the Space
   cheat). green_1 → green_2 → green_3 → green_boss; blue_1 → blue_2 → blue_3 →
   blue_boss; purple_1 → purple_2 → purple_boss (purple_3 skipped for now); yellow_1 →
-  yellow_boss (yellow_2, yellow_3 skipped for now; their levelNext
-  entries still chain to the boss); bosses → warp.
+  yellow_boss (yellow_3 skipped for now; its levelNext entry still
+  chains to the boss); bosses → warp; puzzle_1 → title.
 - **Ghosts** (`ghostEvents`, the handler of level_blue_2 and
   level_blue_3): timed color swaps, one row per switch in the shared
   `ghost*` tables (`ghostLevel` = levelId, `ghostSwitchX` = the switch's
@@ -348,11 +348,35 @@ planned, so the player must not follow the friend out.
   `startLevel` clears `endingOn` / `endingWait`, `gameStart`
   `endingPending`.
   Easter egg (author's): a happy sun in level_title's sky, columns
-  108–118, rows 0–7, which only the ending's pan shows. In play the
-  camera never shows past column 107 (the title scene's pan: 66–105;
-  falling into the hole: up to 107) or left of 119 (the tree stops
-  Nibble at column 11). Keep it that way when changing the title page,
-  `TITLE_CAMERA_X` or the hole.
+  108–118, rows 0–7, which only the ending's pan shows, until the bonus
+  path is open (below). Until then the camera never shows past column
+  107 (the title scene's pan: 66–105; falling into the hole: up to 107)
+  or left of 119 (the tree stops Nibble at column 11). Keep it that way
+  when changing the title page, `TITLE_CAMERA_X` or the hole.
+- **Bonus world** (author's design and title art): `advanceLevel` sets
+  `bonusUnlocked` when leaving the last boss starts the ending (only a
+  real ending; the idle credits don't), which `gameStart` keeps until
+  reboot (not saved to disk). Every title page start from then on
+  (`titleInit`), the ending's own included (author's idea: its pan shows
+  the open path and hole as a teaser), swaps `BONUS_CLOSED_COLOR` gray 2 ($A)
+  to `BONUS_OPEN_COLOR` medium blue ($6, the sky) in `BONUS_PATH_X/Y/W/H`
+  (columns 113..127 and 0..11, rows 34..47; `swapColorRect`, ~17K
+  cycles): the bases of the left tree (7–11, row 34) and the right tree
+  (118–121, row 36) open, and the shaft under the sun (113–121 at row
+  36, column 116 at rows 37–39, then column 115 down, 113–117 at the
+  bottom) shows as a new hole.
+  level_title.png uses gray 2 only there (every other gray, trunks and
+  the hole frames' debris included, is gray 5) and must have no shadow
+  ring: gray 2 has to be solid until the swap (a ring with a gray 2
+  middle would make it open from the first game). Falling off at
+  columns `BONUS_HOLE_LEFT`..`RIGHT` (113–117) with `bonusUnlocked`
+  starts `LEVEL_PUZZLE_1` (`titleEvents`, `SND_LEVEL`); elsewhere the
+  default (the warp). Simulated (title-scene region as a stop): closed,
+  Nibble reaches columns 11–74 and nothing falls off; open, also 0–74
+  and 112–127, falling off at 114–116, and the trunk at 109–111 keeps
+  the sun side from the friends' mound. The ending's pan (columns 66 →
+  127 → 40) shows the open hole and the left tree's open base. Bonus levels
+  chain by `levelNext`; the last goes back to the title.
 - **End credits** (author's design and art; emulator-tested, not yet in
   AppleWin): `ENDING_TITLE_HOLD` 300 ticks (5 s) after the title shows,
   `endingRoll` scrolls it up in the background: 2 rows per
@@ -393,7 +417,7 @@ planned, so the player must not follow the friend out.
   (light blue; GOSUB); bosses The Heap (green), D. Fragment (blue),
   Breakpoint (purple), Bad Disk (yellow).
 - **gameStart** (called by `main`): resets whole-game state (so far
-  `warpVisited`, `bossesDefeated`, `endingPending`) and starts level 0. Call it to restart the game.
+  `warpVisited`, `bossesDefeated`, `endingPending`; not `bonusUnlocked`) and starts level 0. Call it to restart the game.
 
 ## Levels
 
@@ -450,7 +474,7 @@ planned, so the player must not follow the friend out.
   `level_yellow_boss`, 13 `level_green_3` (the author's, with geysers,
   done for now), 14 `level_purple_boss` (appended; play order comes from `levelNext`).
   Then number ≠ id (id 15 = the credits): 15 `level_purple_3` (id 16),
-  16 `level_yellow_2` (id 17), 17 `level_yellow_3` (id 18), 18+ credits. Procs are
+  16 `level_puzzle_1` (id 17; was level_yellow_2, then level_bonus_1), 17 `level_yellow_3` (id 18), 18+ credits. Procs are
   `levelTitleData`, `levelWarpData`, `levelBlue1Data`, … Worlds: each has a
   friend whose color matches the world, 2–4 levels + a boss (planned).
   The boss level's dark green spike color is intentional.
@@ -669,8 +693,10 @@ planned, so the player must not follow the friend out.
   against the PNG), lower ignored while armed, time-out, chomp crush,
   push down, lift, 3 hits (lake), the outro to the end, the exit to the
   warp, the right edge wall.
-- **level_yellow_2** (id 17, `flipEvents`; a logic puzzle, the author's
-  idea): every press of any switch exchanges medium blue (solid) and pink
+- **level_puzzle_1** (id 17, `flipEvents`; was level_yellow_2; a logic
+  puzzle, the author's idea and art; moved to the bonus world because it
+  is a puzzle, not a platform level; checked by a simulation: shortest
+  solution 12 room moves, two one-way drops, nothing stuck): every press of any switch exchanges medium blue (solid) and pink
   (open, the shadow color: needs the ring) in the whole background
   (`flipLevel`, a 256 byte `flipTable`). `EVT_LEVEL_START` lists the
   background bytes with either color (`flipFind`; `flipListLo/Hi` at
@@ -680,12 +706,7 @@ planned, so the player must not follow the friend out.
   without code changes, but use those two colors for nothing else (moving
   objects included). Switches never go gray. `flipState` bit 7 = flipped;
   `EVT_CHECKPOINT` saves it, `EVT_RESPAWN` goes back to the saved one
-  (start = as drawn). The PNG is Claude's 4-room example, for the author
-  to replace: Left (switch), Start, Right (switch) over a Cellar; the exit
-  hatch is the ring. Ghost switches under Right's hatch (91–93, row 26: a
-  trap, the Cellar's exit shuts again) and under the chute in Start (50–52,
-  row 26). Solution: Left switch, drop, climb to Start, down the chute,
-  exit. Played through by a script in the emulator.
+  (start = as drawn).
   Planning: rooms = nodes, doors = edges marked always / 0 (drawn pink) /
   1 (drawn blue), switches = moves between a room's two states; ledges are
   the reverse (a blue one is usable in 0). A ghost switch in a drop = a
@@ -765,7 +786,7 @@ touch). Fill the pixels the object sweeps but doesn't start on:
 **Never stuck** (author's rule, every level): the player must never have to
 press Return, or even know about it. From every place (and, in a flip
 puzzle, every state) they can reach, there must be a way on, or a death
-that respawns them somewhere with one. yellow_2 has no way to die and no
+that respawns them somewhere with one. puzzle_1 has no way to die and no
 checkpoints, so there every reachable room and state needs a route to the
 exit without Return.
 
@@ -1033,8 +1054,8 @@ enables:
 ## Open items
 
 - **Remaining game:** the author edits the placeholders: purple_3 (a copy
-  of purple_2), yellow_2 (Claude's flip puzzle example) and yellow_3
-  (a copy of yellow_1). purple_3 and yellow_3 use `defaultEventHandler`. Everything else is done.
+  of purple_2) and yellow_3 (a copy of the old yellow_1), both skipped
+  in `levelNext` for now; they use `defaultEventHandler`.
 - The old level_yellow_1 (ex level4, the bullet test level; since replaced by the
   author's new one, not checked for this): its scrolling looked choppier (no dropped frames). Likely cause: long
   horizontal floors give no motion cue and the 1-pixel vertical walls jump

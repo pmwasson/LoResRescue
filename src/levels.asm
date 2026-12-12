@@ -84,8 +84,8 @@
 .include "level_purple_3.asm"
 .endproc
 
-.proc levelYellow2Data
-.include "level_yellow_2.asm"
+.proc levelPuzzle1Data
+.include "level_puzzle_1.asm"
 .endproc
 
 .proc levelYellow3Data
@@ -118,7 +118,7 @@ levelsEnd:
     Level   levelGreen3Data,    LEVEL_GREEN_3
     Level   levelPurpleBossData, LEVEL_PURPLE_BOSS
     Level   levelPurple3Data,   LEVEL_PURPLE_3
-    Level   levelYellow2Data,   LEVEL_YELLOW_2
+    Level   levelPuzzle1Data,   LEVEL_PUZZLE_1
     Level   levelYellow3Data,   LEVEL_YELLOW_3
     Level   creditsData0,       LEVEL_CREDITS   ; (the rest follow it)
 

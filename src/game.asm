@@ -3742,7 +3742,8 @@ done:
     bne     go
     ldx     #$80
     stx     endingPending
-    lda     #LEVEL_TITLE
+    stx     bonusUnlocked       ; the bonus path opens now, so the ending's
+    lda     #LEVEL_TITLE        ;   pan already shows it
 go:
     jmp     startLevel          ; tail call
 .endproc
@@ -4912,6 +4913,25 @@ TITLE_DROP_TICKS    = 12        ; ticks between friends falling in
 TITLE_NOTE_TICKS    = 10        ; length of each falling friend's note
                                 ; (earth frame notes: titleFrameNote)
 
+; Bonus world: once a game has been finished (bonusUnlocked, set on leaving
+; the last boss, kept by gameStart until reboot), every title page start
+; (the ending's too, so its pan shows the change) turns
+; gray 2 ($A) to the sky's color in the rectangle below: the bases of the
+; two trees (solid until then, they look like the trunks) open into a way
+; under them, and the shaft under the sun shows as a new hole. Falling off
+; the bottom in that hole starts the first bonus level (puzzle_1)
+; level_title.png uses gray 2 only there (every other gray is gray 5) and
+; has no shadow ring, so gray 2 is solid until it's swapped
+BONUS_CLOSED_COLOR  = $A        ; gray 2
+BONUS_OPEN_COLOR    = $6        ; medium blue: level_title's background
+BONUS_PATH_X        = 113       ; columns 113..127 and 0..11 (wrapping):
+BONUS_PATH_W        = 27        ;   the hole and both tree bases
+BONUS_PATH_Y        = 34
+BONUS_PATH_H        = 14        ; rows 34..47 (378 pixels, ~17K cycles)
+BONUS_HOLE_LEFT     = 113       ; columns of the hole under the sun
+BONUS_HOLE_RIGHT    = 117
+.assert BONUS_PATH_Y + BONUS_PATH_H <= PLAYFIELD_HEIGHT, error, "the bonus path rectangle must end by row 47"
+
 .proc   titleEvents
 
     cmp     #EVT_LEVEL_START
@@ -4953,6 +4973,19 @@ notTimer:
 :
     jmp     titleCameraDone     ; tail call
 notCamera:
+    cmp     #EVT_FALL_OFF       ; the hole under the sun: the bonus world
+    bne     notFall
+    bit     bonusUnlocked
+    bpl     default
+    cpx     #BONUS_HOLE_LEFT
+    bcc     default
+    cpx     #BONUS_HOLE_RIGHT+1
+    bcs     default             ; (the friends' hole: the warp as usual)
+    lda     #SND_LEVEL
+    jsr     playSound
+    lda     #LEVEL_PUZZLE_1
+    jmp     startLevel          ; tail call
+notFall:
     cmp     #EVT_REGION
     bne     default
     cpx     #TITLE_REGION
@@ -4966,6 +4999,20 @@ default:
 ; Level start: tune, friends hopping, watch the region
 .proc   titleInit
 
+    bit     bonusUnlocked       ; a game finished: open the bonus path
+    bpl     :+
+    lda     #BONUS_PATH_X
+    sta     swapX
+    lda     #BONUS_PATH_Y
+    sta     swapY
+    lda     #BONUS_PATH_W
+    sta     swapW
+    lda     #BONUS_PATH_H
+    sta     swapH
+    lda     #BONUS_CLOSED_COLOR
+    ldx     #BONUS_OPEN_COLOR
+    jsr     swapColorRect
+:
     bit     endingPending       ; (the ending plays it once the title shows)
     bmi     :+
     lda     #TUNE_TITLE
@@ -8490,7 +8537,7 @@ crush:
 ;-----------------------------------------------------------------------------
 ; flipEvents
 ;
-; Event handler for a logic puzzle level (level_yellow_2): every press of
+; Event handler for a logic puzzle level (level_puzzle_1): every press of
 ; any switch flips the whole level, medium blue (solid) <-> pink (open: the
 ; level's shadow color, so it needs the ring marker), with a clunk. There
 ; is no timer and no table of rectangles: every medium blue or pink pixel
@@ -9134,6 +9181,9 @@ pbStep:         .byte   0       ;   pattern step / sink steps left
 pbTries:        .byte   0       ;   pbLift
 pbEyeCount:     .byte   0       ;   eye flash steps left
 endingPending:  .byte   0       ; bit 7: the next title page is the ending
+bonusUnlocked:  .byte   0       ; bit 7: a game was finished (advanceLevel, leaving
+                                ;   the last boss): the title's bonus path is open,
+                                ;   the ending's title page included. gameStart keeps it
 creditsFrame:   .byte   0       ; Bad Disk's frame (spriteSrcX)
 creditsTicks:   .byte   CREDITS_TICKS   ; ticks per column now
 endingRolls:    .byte   0       ; steps the title has scrolled up
@@ -9190,7 +9240,7 @@ levelNext:
     .byte   LEVEL_PURPLE_2      ; purple_1
     .byte   LEVEL_GREEN_2       ; green_1
     .byte   LEVEL_GREEN_3       ; green_2
-    .byte   LEVEL_YELLOW_BOSS   ; yellow_1 (yellow_2, yellow_3 skipped for now)
+    .byte   LEVEL_YELLOW_BOSS   ; yellow_1 (yellow_3 skipped for now)
     .byte   LEVEL_WARP          ; green_boss (bosses: back to the warp)
     .byte   LEVEL_BLUE_3        ; blue_2
     .byte   LEVEL_BLUE_BOSS     ; blue_3
@@ -9200,7 +9250,7 @@ levelNext:
     .byte   LEVEL_GREEN_BOSS    ; green_3
     .byte   LEVEL_WARP          ; purple_boss
     .byte   LEVEL_PURPLE_BOSS   ; purple_3
-    .byte   LEVEL_YELLOW_3      ; yellow_2
+    .byte   LEVEL_TITLE         ; puzzle_1 (the bonus world, from the title page)
     .byte   LEVEL_YELLOW_BOSS   ; yellow_3
 .repeat CREDITS_COUNT - 1, I
     .byte   LEVEL_CREDITS + I + 1   ; credits (the cheat; creditsEvents
@@ -9223,7 +9273,7 @@ creditsDiskX:
 ; Event handler of each level, indexed by levelId (the --id given to
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
-;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_yellow_2       18 level_yellow_3
+;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_puzzle_1       18 level_yellow_3
 levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler
 levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler
 levelHandlerEnd:
