@@ -45,6 +45,7 @@ LEVEL_PAGES         = LEVEL_SIZE / 256
     LEVEL_PUZZLE_1              ; 16 (id 17)
     LEVEL_YELLOW_3              ; 17 (id 18)
     LEVEL_PUZZLE_FINAL          ; 18 (id 19)
-    LEVEL_CREDITS               ; 19 end credits: CREDITS_COUNT levels
+    LEVEL_PUZZLE_2              ; 19 (id 20)
+    LEVEL_CREDITS               ; 20 end credits: CREDITS_COUNT levels
     LEVEL_COUNT = LEVEL_CREDITS + CREDITS_COUNT
 .endenum

@@ -700,6 +700,8 @@ done:
 ;   Esc     quit to ProDOS
 ;   Space   skip to the next level: posts EVT_LEVEL_END (cheat, debug
 ;           build only)
+;   Ctrl-C  open the bonus world now, on the title page (cheat, debug
+;           build only)
 ;-----------------------------------------------------------------------------
 
 .if ::DEBUG
@@ -765,11 +767,25 @@ notReturn:
     jmp     quit                ; never returns
 notEsc:
 .if ::DEBUG
+    cmp     #KEY_CTRL_C         ; cheat: open the bonus world (debug only)
+    beq     cheatBonus
     cmp     #KEY_SPACE          ; cheat: next level (debug build only)
     bne     done
     jsr     cheatBeatBoss
     lda     #EVT_LEVEL_END
     jmp     postEvent           ; tail call
+
+cheatBonus:                     ; only on the title page as played (not the
+    lda     currentLevel        ;   ending or the idle credits roll) and
+    cmp     #LEVEL_TITLE        ;   only once
+    bne     done
+    bit     endingWait
+    bmi     done
+    bit     bonusUnlocked
+    bmi     done
+    lda     #$80
+    sta     bonusUnlocked       ; kept until reboot, like a real ending
+    jmp     bonusOpen           ; tail call
 .else
     rts
 .endif
@@ -4932,6 +4948,21 @@ BONUS_HOLE_LEFT     = 113       ; columns of the hole under the sun
 BONUS_HOLE_RIGHT    = 117
 .assert BONUS_PATH_Y + BONUS_PATH_H <= PLAYFIELD_HEIGHT, error, "the bonus path rectangle must end by row 47"
 
+; Open the bonus path on the title page (titleInit; the debug Ctrl-C cheat)
+.proc   bonusOpen
+    lda     #BONUS_PATH_X
+    sta     swapX
+    lda     #BONUS_PATH_Y
+    sta     swapY
+    lda     #BONUS_PATH_W
+    sta     swapW
+    lda     #BONUS_PATH_H
+    sta     swapH
+    lda     #BONUS_CLOSED_COLOR
+    ldx     #BONUS_OPEN_COLOR
+    jmp     swapColorRect       ; tail call
+.endproc
+
 .proc   titleEvents
 
     cmp     #EVT_LEVEL_START
@@ -5001,17 +5032,7 @@ default:
 
     bit     bonusUnlocked       ; a game finished: open the bonus path
     bpl     :+
-    lda     #BONUS_PATH_X
-    sta     swapX
-    lda     #BONUS_PATH_Y
-    sta     swapY
-    lda     #BONUS_PATH_W
-    sta     swapW
-    lda     #BONUS_PATH_H
-    sta     swapH
-    lda     #BONUS_CLOSED_COLOR
-    ldx     #BONUS_OPEN_COLOR
-    jsr     swapColorRect
+    jsr     bonusOpen
 :
     bit     endingPending       ; (the ending plays it once the title shows)
     bmi     :+
@@ -9305,9 +9326,10 @@ levelNext:
     .byte   LEVEL_GREEN_BOSS    ; green_3
     .byte   LEVEL_WARP          ; purple_boss
     .byte   LEVEL_PURPLE_BOSS   ; purple_3
-    .byte   LEVEL_PUZZLE_FINAL  ; puzzle_1 (the bonus world, from the title page)
+    .byte   LEVEL_PUZZLE_2      ; puzzle_1 (the bonus world, from the title page)
     .byte   LEVEL_YELLOW_BOSS   ; yellow_3
     .byte   LEVEL_TITLE         ; puzzle_final (the bonus world's last room)
+    .byte   LEVEL_PUZZLE_FINAL  ; puzzle_2 (a maze)
 .repeat CREDITS_COUNT - 1, I
     .byte   LEVEL_CREDITS + I + 1   ; credits (the cheat; creditsEvents
 .endrepeat                          ;   loads the next one itself)
@@ -9329,9 +9351,9 @@ creditsDiskX:
 ; Event handler of each level, indexed by levelId (the --id given to
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
-;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_puzzle_1       18 level_yellow_3       19 level_puzzle_final
-levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents
-levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents
+;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_puzzle_1       18 level_yellow_3       19 level_puzzle_final   20 level_puzzle_2
+levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      defaultEventHandler
+levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      defaultEventHandler
 levelHandlerEnd:
 LEVEL_ID_COUNT = levelHandlerHi - levelHandlerLo
 .assert CREDITS_ID = 15, error, "creditsEvents isn't at CREDITS_ID in levelHandlerLo/Hi"
