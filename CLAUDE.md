@@ -289,7 +289,7 @@ planned, so the player must not follow the friend out.
   cheat). green_1 → green_2 → green_3 → green_boss; blue_1 → blue_2 → blue_3 →
   blue_boss; purple_1 → purple_2 → purple_boss (purple_3 skipped for now); yellow_1 →
   yellow_boss (yellow_3 skipped for now; its levelNext entry still
-  chains to the boss); bosses → warp; puzzle_1 → title.
+  chains to the boss); bosses → warp; puzzle_1 → puzzle_final → title.
 - **Ghosts** (`ghostEvents`, the handler of level_blue_2 and
   level_blue_3): timed color swaps, one row per switch in the shared
   `ghost*` tables (`ghostLevel` = levelId, `ghostSwitchX` = the switch's
@@ -405,7 +405,7 @@ planned, so the player must not follow the friend out.
   The PNG has no markers (no start or background), only object paths;
   objects start over at a load (the script lists those on screen then)
   and may not be cut by a level's edge (error). All credits levels share
-  one id, `CREDITS_ID` 15 (the next new level is id 19); in the `LEVEL_*`
+  one id, `CREDITS_ID` 15 (the next new level is id 20); in the `LEVEL_*`
   enum keep them last (new levels go before `LEVEL_CREDITS`, in
   `levels.asm` and `levelNext` too). A wider PNG only needs a rebuild.
   Bad Disk spins (silent; `creditsDisk` / `creditsSpin`, sprite 0 with
@@ -474,7 +474,7 @@ planned, so the player must not follow the friend out.
   `level_yellow_boss`, 13 `level_green_3` (the author's, with geysers,
   done for now), 14 `level_purple_boss` (appended; play order comes from `levelNext`).
   Then number ≠ id (id 15 = the credits): 15 `level_purple_3` (id 16),
-  16 `level_puzzle_1` (id 17; was level_yellow_2, then level_bonus_1), 17 `level_yellow_3` (id 18), 18+ credits. Procs are
+  16 `level_puzzle_1` (id 17; was level_yellow_2, then level_bonus_1), 17 `level_yellow_3` (id 18), 18 `level_puzzle_final` (id 19), 19+ credits. Procs are
   `levelTitleData`, `levelWarpData`, `levelBlue1Data`, … Worlds: each has a
   friend whose color matches the world, 2–4 levels + a boss (planned).
   The boss level's dark green spike color is intentional.
@@ -711,6 +711,18 @@ planned, so the player must not follow the friend out.
   1 (drawn blue), switches = moves between a room's two states; ledges are
   the reverse (a blue one is usable in 0). A ghost switch in a drop = a
   one-way edge that also changes the state.
+- **level_puzzle_final** (id 19, `puzzleFinalEvents`; the author's art
+  and idea): the bonus world's last room, "THANKS FOR PLAYING" in purple
+  letters (rows 17–23) in an orange cave. Nibble starts at (26,11) and
+  falls onto a 7-wide light blue platform (row 14, columns 23 → 104, the
+  credits' pace: 5 columns/s), so riding shows the message with no input;
+  he may also climb the letters or run on the floor. A light blue
+  elevator (112–113, rows 14–29) and the exit shaft (110–114, row 33
+  down) at the right end; falling off → title. The 4 friends hop on the
+  floor's 4 mounds (tops on row 31; `finalFriendX` 37/58/81/100, row 30,
+  `titleFriendColor` order), stepped by `updateFriends` on timer 1 every
+  `FRIEND_TICKS`. Simulated: everything reachable (columns 21–115) can
+  reach the exit; nothing stuck.
 - **Color conventions** (author's, all worlds except yellow): moving
   platforms light blue, checkpoints yellow, crumbling ledges orange,
   switches aqua (gray when inactive, set by code), drips = the spike color (poison). Spike colors: blue and

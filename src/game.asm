@@ -8670,6 +8670,54 @@ full:
 .endif
 .endproc
 
+;-----------------------------------------------------------------------------
+; puzzleFinalEvents
+;
+; Event handler for level_puzzle_final (the bonus world's last room: the
+; "THANKS FOR PLAYING" ride): the 4 friends hop on the floor's mounds
+; (finalFriend* tables, colors as on the title page), stepped every
+; FRIEND_TICKS on FINAL_FRIEND_TIMER. Everything else is the default
+; (falling off the exit goes back to the title page: levelNext)
+;-----------------------------------------------------------------------------
+
+FINAL_FRIEND_TIMER  = 1         ; (timer 0 is for tunes)
+
+.proc   puzzleFinalEvents
+
+    cmp     #EVT_LEVEL_START
+    bne     notStart
+    lda     #0
+    sta     titleIndex          ; (the title page's loop counter: free here)
+loop:
+    ldy     titleIndex
+    lda     titleFriendColor,y
+    pha
+    ldx     finalFriendX,y
+    lda     finalFriendY,y
+    tay
+    pla
+    jsr     addFriend
+    inc     titleIndex
+    lda     titleIndex
+    cmp     #FINAL_FRIENDS
+    bcc     loop
+    bcs     arm                 ; always
+notStart:
+    cmp     #EVT_TIMER
+    bne     default
+    cpx     #FINAL_FRIEND_TIMER
+    bne     default             ; (timer 0: the tune, A = EVT_TIMER)
+    jsr     updateFriends       ; (they hop forever: never all gone)
+arm:
+    lda     #FRIEND_TICKS
+    ldx     #FINAL_FRIEND_TIMER
+    ldy     #0
+    jmp     startTimer          ; tail call
+default:
+    jmp     defaultEventHandler ; tail call
+
+.endproc
+
 ; Each background byte (2 pixels) with the two colors exchanged
 flipTable:
 .repeat 256, I
@@ -9066,6 +9114,13 @@ titleFriendY:   .byte   31,     31,     31,     31      ; standing row
 titleFriendColor:.byte  FRIEND_BLUE_WORLD, FRIEND_GREEN_WORLD, FRIEND_PURPLE_WORLD, FRIEND_YELLOW_WORLD
 .assert TITLE_FRIENDS <= ACTOR_COUNT, error, "too many title friends for the actors"
 
+; level_puzzle_final: a friend on top of each mound (tops on row 31),
+; colors from titleFriendColor (same order, left to right)
+FINAL_FRIENDS   = 4
+finalFriendX:   .byte   37,     58,     81,     100
+finalFriendY:   .byte   30,     30,     30,     30      ; standing row
+.assert FINAL_FRIENDS <= TITLE_FRIENDS, error, "finalFriend* uses titleFriendColor"
+
 ; Warp scene (warpEvents): a friend above each hole (holes are 4 wide at
 ; columns 3-6, 13-16, 23-26, 33-36), each world's friend over its hole
 WARP_FRIENDS    = 4
@@ -9250,8 +9305,9 @@ levelNext:
     .byte   LEVEL_GREEN_BOSS    ; green_3
     .byte   LEVEL_WARP          ; purple_boss
     .byte   LEVEL_PURPLE_BOSS   ; purple_3
-    .byte   LEVEL_TITLE         ; puzzle_1 (the bonus world, from the title page)
+    .byte   LEVEL_PUZZLE_FINAL  ; puzzle_1 (the bonus world, from the title page)
     .byte   LEVEL_YELLOW_BOSS   ; yellow_3
+    .byte   LEVEL_TITLE         ; puzzle_final (the bonus world's last room)
 .repeat CREDITS_COUNT - 1, I
     .byte   LEVEL_CREDITS + I + 1   ; credits (the cheat; creditsEvents
 .endrepeat                          ;   loads the next one itself)
@@ -9273,9 +9329,9 @@ creditsDiskX:
 ; Event handler of each level, indexed by levelId (the --id given to
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
-;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_puzzle_1       18 level_yellow_3
-levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler
-levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler
+;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_puzzle_1       18 level_yellow_3       19 level_puzzle_final
+levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents
+levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents
 levelHandlerEnd:
 LEVEL_ID_COUNT = levelHandlerHi - levelHandlerLo
 .assert CREDITS_ID = 15, error, "creditsEvents isn't at CREDITS_ID in levelHandlerLo/Hi"
