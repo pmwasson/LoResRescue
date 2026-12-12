@@ -8739,6 +8739,64 @@ default:
 
 .endproc
 
+;-----------------------------------------------------------------------------
+; puzzle2Events
+;
+; Event handler for the maze, level_puzzle_2 (walls all one color) and
+; level_puzzle_2_heat (the same maze with its walls colored by distance to
+; the exit: scripts/mazeHeat.py; both have id 20). The player starts in
+; the plain one; its first respawn (after a death in the lava, or Return)
+; loads the colored one as a hint, with the player at the same respawn
+; point and the checkpoints already reached gone. Both levels must have
+; the same objects (the colored copy only changes wall colors)
+;-----------------------------------------------------------------------------
+
+.proc   puzzle2Events
+
+    cmp     #EVT_RESPAWN
+    bne     default
+    ldx     currentLevel
+    cpx     #LEVEL_PUZZLE_2
+    bne     default             ; (A = EVT_RESPAWN)
+    ldx     #OBJ_TABLE_SIZE-1   ; remember the reached checkpoints (OBJ_NONE)
+save:
+    lda     objType,x
+    sta     puzzle2Types,x
+    dex
+    bpl     save
+    lda     playerStartX        ; and the respawn point
+    sta     puzzle2X
+    lda     playerStartY
+    sta     puzzle2Y
+    lda     #LEVEL_PUZZLE_2_HEAT
+    jsr     startLevel
+    ldx     objCount
+erase:
+    dex
+    bmi     place
+    lda     objType,x
+    cmp     #OBJ_CHECKPOINT
+    bne     erase
+    lda     puzzle2Types,x
+    cmp     #OBJ_CHECKPOINT
+    beq     erase               ; not reached yet
+    stx     objIndex
+    lda     levelBgColor
+    jsr     drawObjColumn       ; erase (returns X = objIndex)
+    lda     #OBJ_NONE
+    sta     objType,x
+    jmp     erase
+place:
+    ldx     puzzle2X
+    stx     playerStartX
+    ldy     puzzle2Y
+    sty     playerStartY
+    jmp     playerInit          ; tail call
+default:
+    jmp     defaultEventHandler ; tail call
+
+.endproc
+
 ; Each background byte (2 pixels) with the two colors exchanged
 flipTable:
 .repeat 256, I
@@ -9237,6 +9295,9 @@ objSleep:       .res    OBJ_TABLE_SIZE  ; a gray platform: its checkpoint
                                         ;   ($FF = awake; pairSleepers)
 sleepBest:      .byte   0       ; pairSleepers / reachCheckpoint
 objIndex:       .byte   0       ; object being processed
+puzzle2Types:   .res    OBJ_TABLE_SIZE  ; puzzle2Events: objType before the swap
+puzzle2X:       .byte   0       ; puzzle2Events: the respawn point
+puzzle2Y:       .byte   0
 platPixels:     .byte   0       ; pixels left to draw (drawObjRow)
 platColor:      .byte   0       ; color being drawn (drawObjRow)
 geyserTemp:     .byte   0       ; updateGeyser / geyserInit working values
@@ -9330,6 +9391,7 @@ levelNext:
     .byte   LEVEL_YELLOW_BOSS   ; yellow_3
     .byte   LEVEL_TITLE         ; puzzle_final (the bonus world's last room)
     .byte   LEVEL_PUZZLE_FINAL  ; puzzle_2 (a maze)
+    .byte   LEVEL_PUZZLE_FINAL  ; puzzle_2_heat (the same maze, colored walls)
 .repeat CREDITS_COUNT - 1, I
     .byte   LEVEL_CREDITS + I + 1   ; credits (the cheat; creditsEvents
 .endrepeat                          ;   loads the next one itself)
@@ -9352,8 +9414,8 @@ creditsDiskX:
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
 ;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_puzzle_1       18 level_yellow_3       19 level_puzzle_final   20 level_puzzle_2
-levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      defaultEventHandler
-levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      defaultEventHandler
+levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      puzzle2Events
+levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      puzzle2Events
 levelHandlerEnd:
 LEVEL_ID_COUNT = levelHandlerHi - levelHandlerLo
 .assert CREDITS_ID = 15, error, "creditsEvents isn't at CREDITS_ID in levelHandlerLo/Hi"
