@@ -834,13 +834,23 @@ build) runs the real game in a 6502 emulator (`scripts/emu6502.py`:
 cycle-counting NMOS core, page crossings and branches counted, no
 decimal mode): `gameStart`, `startLevel(LEVEL)` (number or enum name,
 e.g. purple_3), then `gameLoop` as a 64K IIe with no joystick; each
-`waitVBL` call ends a frame (skipped). Prints the average and worst
-frames against 17,030 cycles (65 × 262), the procedures costing most
+`waitVBL` call ends a frame (its wait skipped, `soundTick` run and
+counted in the next frame). **Sound latency:** `waitVBL` checks for the
+blank only between speaker toggles, so the next frame can start one
+`soundStep` late (~`soundPitch` × 5 cycles: ~900 for the ride sound,
+pitch 180): each frame's budget is 17,030 minus the step of the sound
+playing at the previous wait (at its worst). This was green_1's drop
+while riding its platform (2026-12-12: 97% work + the ride sound).
+Prints the average and worst frames against 17,030 cycles (65 × 262)
+and the frame with the least room, the procedures costing most
 per frame (inclusive) and the slowest frames' breakdown. Needs
 `build\loresrescue.lbl`: `build.bat` assembles with `-g -Ln
 loresrescue.lbl` (the binary is byte identical). Checked against the
 known numbers: drawScreen ~9,500 cycles, the yellow boss 81% average,
-91% worst (CLAUDE.md said ~87%).
+91% worst (CLAUDE.md said ~87%). Known spills (standing at the start,
+1200 frames): the green boss's rise step (one `copyArea`, ~102%) and the
+blue boss's frames (`blueStand` / `copyArea`, up to ~118%, 18 frames in
+20 s); both were there before the speed-ups; not fixed. Every other level fits with ≥ 590 cycles to spare.
 
 ## Level design hints (player reach)
 
@@ -922,7 +932,9 @@ platforms; tested).
   redraw a row (`drawObjRow`).
 - **Checkpoint:** solid column; touching it sets the respawn point, removes
   it, posts `EVT_CHECKPOINT`.
-- **Crumbling ledge:** stepping on it starts a timer: white `LEDGE_FLASH=4`,
+- **Crumbling ledge:** an idle one calls `checkRider` only when the
+  player is on the row above it (green_1's 13 ledges: ~1,000 cycles a
+  frame). Stepping on it starts a timer: white `LEDGE_FLASH=4`,
   own color `LEDGE_SOLID=36`, white `LEDGE_WARN=20`, gone, then reappears
   (silently, on purpose) when the player isn't in its span.
 - **Drip:** solid pixel in the background. Waits `DRIP_WAIT=60`, falls a row

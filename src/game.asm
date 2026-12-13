@@ -3367,7 +3367,11 @@ done:
 
     lda     objMin,x
     bne     running
-    jsr     checkRider          ; armed: is the player standing on it?
+    ldy     objY,x              ; armed: the player on the row above it?
+    dey                         ;   (most ticks not: skip checkRider,
+    cpy     playerYHi           ;   which would say no too)
+    bne     done
+    jsr     checkRider          ; is the player standing on it?
     lda     platRider
     beq     done
     lda     #1                  ; start the timer

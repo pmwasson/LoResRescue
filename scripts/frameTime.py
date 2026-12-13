@@ -13,7 +13,14 @@ emulated 64K IIe (machineType IIe, no joystick), and runs gameLoop. Each
 call of waitVBL ends a frame: the cycles since the last one are that
 frame's work (gameTick + drawing), which must fit in a frame, 17,030
 cycles (65 x 262), or the frame is dropped (the debug build's spill
-flash). waitVBL itself (sound, waiting) is skipped.
+flash). waitVBL's wait is skipped, but not its cost:
+  - sound latency: waitVBL toggles the speaker between its checks for
+    the blank, so it notices the blank up to one soundStep late (about
+    soundPitch x 5 cycles, ~900 for the ride sound), and the next frame
+    starts that much later. Counted at its worst: the next frame's
+    budget is 17,030 minus the step of the sound playing at the wait.
+  - soundTick (run after the blank begins) is run and counted in the
+    next frame, so sounds end as in the game.
 
 --at X,Y        start the player there instead of the level's start
 --input         what is held from each frame on, e.g.
@@ -39,6 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu6502 import CPU                         # noqa: E402
 
 FRAME_CYCLES = 65 * 262                         # 17,030 on a IIe
+SOUND_STEP_EXTRA = 30                           # soundStep + waitVBL's check, beyond the delay loop
 HEADER = 0x3A                                   # start2000.cfg's EXEHDR
 LOAD = 0x2000
 SENTINEL = 0xFFF0                               # return address of call()
@@ -196,6 +204,7 @@ def main():
     stack = []                                  # (target, start cycles, sp)
     procs = {}
     mark = cpu.cycles
+    budget = FRAME_CYCLES
     step_input = 0
     while len(frames) < args.frames:
         while step_input < len(inputs) and inputs[step_input][0] <= len(frames):
@@ -203,13 +212,21 @@ def main():
             step_input += 1
         pc = cpu.pc
         if pc == wait:
-            frames.append((cpu.cycles - mark, m.peek('playerXHi'), m.peek('playerYHi'), procs))
+            frames.append((cpu.cycles - mark, m.peek('playerXHi'), m.peek('playerYHi'), procs,
+                           budget))
             procs = {}
             lo = cpu.pull()                     # RTS without running it
             cpu.pc = (((cpu.pull() << 8) | lo) + 1) & 0xFFFF
             while stack and stack[-1][2] < cpu.sp:
                 stack.pop()
+            latency = 0
+            if m.peek('soundTicks'):            # a soundStep: its delay loop + the check
+                latency = (m.peek('soundPitch') or 256) * 5 + SOUND_STEP_EXTRA
+            budget = FRAME_CYCLES - latency
             mark = cpu.cycles
+            resume = cpu.pc
+            m.call('soundTick')                 # (counted in the next frame)
+            cpu.pc = resume
             continue
         if pc == quit_:
             sys.exit('the game quit (frame %d)' % len(frames))
@@ -227,11 +244,16 @@ def main():
 
     # Report
     cyc = [f[0] for f in frames]
-    over = [i for i, c in enumerate(cyc) if c > FRAME_CYCLES]
-    print('%s (level %d), %d frames: average %d cycles (%d%%), max %d (%d%%), %d over %d'
+    over = [i for i, f in enumerate(frames) if f[0] > f[4]]
+    print('%s (level %d), %d frames: average %d cycles (%d%%), max %d (%d%%), %d over budget'
+          ' (%d, less the sound latency)'
           % (names[level][6:].lower(), level, len(cyc), sum(cyc) // len(cyc),
              100 * sum(cyc) // len(cyc) // FRAME_CYCLES, max(cyc), 100 * max(cyc) // FRAME_CYCLES,
              len(over), FRAME_CYCLES))
+    tight = sorted(range(1, len(frames)), key=lambda i: frames[i][4] - frames[i][0])[:1]
+    for i in tight:
+        print('least room: frame %d, %d cycles of a %d budget (%d to spare)'
+              % (i, frames[i][0], frames[i][4], frames[i][4] - frames[i][0]))
     if over:
         runs, start = [], over[0]
         for a, b in zip(over, over[1:] + [None]):
@@ -240,7 +262,7 @@ def main():
                 start = b
         print('over budget: ' + ', '.join(('%d' % s) if s == e else '%d-%d' % (s, e) for s, e in runs))
     total = {}
-    for c, x, y, p in frames[1:]:               # (frame 0: the level start)
+    for c, x, y, p, _ in frames[1:]:               # (frame 0: the level start)
         for a, n in p.items():
             total[a] = total.get(a, 0) + n
     count = max(len(frames) - 1, 1)
@@ -249,17 +271,18 @@ def main():
                                             for a, n in top))
     worst = sorted(range(len(cyc)), key=lambda i: -cyc[i])[:args.top]
     for i in sorted(worst):
-        c, x, y, p = frames[i]
+        c, x, y, p, b = frames[i]
         top = sorted(p.items(), key=lambda kv: -kv[1])[:8]
-        print('frame %4d: %5d cycles (%3d%%), player (%d,%d)' % (i, c, 100 * c // FRAME_CYCLES, x, y))
+        print('frame %4d: %5d cycles (%3d%%), budget %d, player (%d,%d)'
+              % (i, c, 100 * c // FRAME_CYCLES, b, x, y))
         print('    ' + ', '.join('%s %d' % (byaddr.get(a, '$%04X' % a), n) for a, n in top))
     if args.csv:
         with open(args.csv, 'w') as f:
-            f.write('frame,cycles,percent,x,y,slowest\n')
-            for i, (c, x, y, p) in enumerate(frames):
+            f.write('frame,cycles,percent,budget,x,y,slowest\n')
+            for i, (c, x, y, p, b) in enumerate(frames):
                 skip = {labels['gameTick']}
                 slow = max(((n, a) for a, n in p.items() if a not in skip), default=(0, 0))
-                f.write('%d,%d,%d,%d,%d,%s\n' % (i, c, 100 * c // FRAME_CYCLES, x, y,
+                f.write('%d,%d,%d,%d,%d,%d,%s\n' % (i, c, 100 * c // FRAME_CYCLES, b, x, y,
                                                 byaddr.get(slow[1], '')))
 
 
