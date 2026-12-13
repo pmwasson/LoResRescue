@@ -8797,6 +8797,174 @@ default:
 
 .endproc
 
+;-----------------------------------------------------------------------------
+; yellow3Events
+;
+; Event handler for level_yellow_3: a peek at the yellow boss. Bad Disk
+; sits on a ledge out of Nibble's reach (in the art: an exact copy of his
+; boulder's first frame at Y3_DISK_X/Y). When Nibble falls off the exit,
+; the next level waits: the art becomes the boulder sprite (sprite 0, as
+; in the credits), which pauses, rocks on the edge (frame 0 a row up and
+; back, or a column right and back: Y3_HOP), rolls right off it to
+; Y3_FALL_X and falls down his shaft (geyserFall), spinning with a bubble
+; each frame. When its bottom reaches row 47 the yellow boss level starts
+; (no level sound), where he drops in again. His shaft must be open at
+; Y3_FALL_X..+7 from row Y3_DISK_Y+YB_SIZE down, and the exit must be
+; near column 20 so the camera (still on the fallen player) shows him
+;-----------------------------------------------------------------------------
+
+Y3_TIMER            = 1         ; (timer 0 is for tunes)
+Y3_DISK_X           = 2         ; the art's copy of the boulder (top left)
+Y3_DISK_Y           = 2         ;   (an even row)
+Y3_FALL_X           = 6         ; rolls to this column, then falls
+Y3_BOTTOM_Y         = PLAYFIELD_HEIGHT - YB_SIZE    ; its top row when its
+                                ;   bottom is on row 47
+Y3_PAUSE_TICKS      = 30        ; after Nibble is gone
+Y3_ROCK_TICKS       = 12        ; per rock (up or right, back, ...)
+Y3_HOP              = 1         ; rocking: 1 = hops a row up and back,
+                                ;   0 = shifts a column right and back
+Y3_ROCKS            = 4
+Y3_ROLL_TICKS       = 5         ; per column rolled (a frame each)
+Y3_SPIN_TICKS       = 4         ; per frame while falling (power of 2)
+Y3_PHASE_ROCK       = 0
+Y3_PHASE_ROLL       = 1
+Y3_PHASE_FALL       = 2
+.assert (Y3_SPIN_TICKS & (Y3_SPIN_TICKS - 1)) = 0, error, "Y3_SPIN_TICKS must be a power of 2"
+.assert (GEYSER_G * (GEYSER_FALL_LEN - 1) * (GEYSER_FALL_LEN - 1)) / 512 >= Y3_BOTTOM_Y - Y3_DISK_Y, error, "geyserFall is too short for the boulder's fall"
+
+.proc   yellow3Events
+
+    cmp     #EVT_FALL_OFF
+    beq     fellOff
+    cmp     #EVT_TIMER
+    bne     default
+    cpx     #Y3_TIMER
+    beq     step
+default:
+    jmp     defaultEventHandler ; tail call
+
+fellOff:                        ; the art becomes the sprite
+    ldy     #Y3_DISK_COLORS-1
+erase:
+    sty     y3Index
+    lda     #Y3_DISK_X
+    sta     swapX
+    lda     #Y3_DISK_Y
+    sta     swapY
+    lda     #YB_SIZE
+    sta     swapW
+    sta     swapH
+    ldx     levelBgColor
+    lda     y3DiskColor,y
+    jsr     swapColorRect
+    ldy     y3Index
+    dey
+    bpl     erase
+    lda     #Y3_DISK_X
+    sta     spriteX
+    lda     #Y3_DISK_Y
+    sta     spriteY
+    lda     #<yellowBoulder
+    sta     spriteArtLo
+    lda     #>yellowBoulder
+    sta     spriteArtHi
+    lda     #YELLOW_BOULDER_WIDTH
+    sta     spriteArtStride
+    lda     #YB_SIZE
+    sta     spriteW
+    sta     spriteH
+    lda     #0
+    sta     spriteSrcX          ; frame 0: as in the art
+    sta     spriteSrcY
+    sta     y3Step
+    lda     #Y3_PHASE_ROCK
+    sta     y3Phase
+    lda     #Y3_PAUSE_TICKS
+arm:
+    ldx     #Y3_TIMER
+    ldy     #0
+    jmp     startTimer          ; tail call
+
+step:
+    lda     y3Phase
+    cmp     #Y3_PHASE_ROCK
+    bne     roll
+    lda     y3Step              ; rock: frame 0 a row up / a column right,
+    cmp     #Y3_ROCKS           ;   back, again, back
+    bcs     startRoll
+    and     #1
+.if ::Y3_HOP
+    clc                         ; step 0: a row up, step 1: back
+    adc     #Y3_DISK_Y-1
+    sta     spriteY
+.else
+    eor     #1                  ; step 0: +1, step 1: 0
+    clc
+    adc     #Y3_DISK_X
+    sta     spriteX
+.endif
+    inc     y3Step
+    lda     #Y3_ROCK_TICKS
+    bne     arm                 ; always
+startRoll:
+    lda     #Y3_PHASE_ROLL
+    sta     y3Phase
+roll:
+    cmp     #Y3_PHASE_ROLL
+    bne     fall
+    lda     spriteX
+    cmp     #Y3_FALL_X
+    bcs     startFall
+    inc     spriteX             ; a column right, the next frame
+    jsr     nextFrame
+    lda     #Y3_ROLL_TICKS
+    bne     arm                 ; always
+startFall:
+    lda     #Y3_PHASE_FALL
+    sta     y3Phase
+    lda     #0
+    sta     y3Step              ; ticks falling
+fall:
+    lda     spriteY
+    cmp     #Y3_BOTTOM_Y
+    bcc     falling
+    ldx     currentLevel        ; at the bottom: the next level
+    lda     levelNext,x
+    jmp     startLevel          ; tail call
+falling:
+    ldx     y3Step
+    lda     geyserFall,x
+    clc
+    adc     #Y3_DISK_Y
+    cmp     #Y3_BOTTOM_Y
+    bcc     :+
+    lda     #Y3_BOTTOM_Y        ; (drawn once there, then the switch)
+:
+    sta     spriteY
+    txa
+    and     #Y3_SPIN_TICKS-1
+    bne     :+
+    jsr     nextFrame
+    jsr     playBubble
+:
+    inc     y3Step
+    lda     #1
+    bne     arm                 ; always
+
+nextFrame:                      ; the next frame (rolling right)
+    lda     spriteSrcX
+    clc
+    adc     #YB_SIZE
+    and     #YELLOW_BOULDER_WIDTH-1
+    sta     spriteSrcX
+    rts
+
+.endproc
+
+; The boulder's colors in the art (erased to the background)
+y3DiskColor:    .byte   $9, $B, $8      ; orange, pink, brown
+Y3_DISK_COLORS = * - y3DiskColor
+
 ; Each background byte (2 pixels) with the two colors exchanged
 flipTable:
 .repeat 256, I
@@ -9298,6 +9466,9 @@ objIndex:       .byte   0       ; object being processed
 puzzle2Types:   .res    OBJ_TABLE_SIZE  ; puzzle2Events: objType before the swap
 puzzle2X:       .byte   0       ; puzzle2Events: the respawn point
 puzzle2Y:       .byte   0
+y3Phase:        .byte   0       ; yellow3Events: Y3_PHASE_*
+y3Step:         .byte   0       ;   rocks done / ticks falling
+y3Index:        .byte   0       ;   erase loop
 platPixels:     .byte   0       ; pixels left to draw (drawObjRow)
 platColor:      .byte   0       ; color being drawn (drawObjRow)
 geyserTemp:     .byte   0       ; updateGeyser / geyserInit working values
@@ -9388,11 +9559,11 @@ levelNext:
     .byte   LEVEL_WARP          ; purple_boss
     .byte   LEVEL_PURPLE_BOSS   ; purple_3
     .byte   LEVEL_PUZZLE_2      ; puzzle_1 (the bonus world, from the title page)
-    .byte   LEVEL_YELLOW_BOSS   ; yellow_3 (skipped for now)
+    .byte   LEVEL_YELLOW_BOSS   ; yellow_3 (yellow3Events: the boss falls first)
     .byte   LEVEL_TITLE         ; puzzle_final (the bonus world's last room)
     .byte   LEVEL_PUZZLE_FINAL  ; puzzle_2 (a maze)
     .byte   LEVEL_PUZZLE_FINAL  ; puzzle_2_heat (the same maze, colored walls)
-    .byte   LEVEL_YELLOW_BOSS   ; yellow_2 (yellow_3 skipped for now)
+    .byte   LEVEL_YELLOW_3      ; yellow_2
 .repeat CREDITS_COUNT - 1, I
     .byte   LEVEL_CREDITS + I + 1   ; credits (the cheat; creditsEvents
 .endrepeat                          ;   loads the next one itself)
@@ -9415,8 +9586,8 @@ creditsDiskX:
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
 ;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_puzzle_1       18 level_yellow_3       19 level_puzzle_final   20 level_puzzle_2   21 level_yellow_2
-levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      puzzle2Events,          defaultEventHandler
-levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      puzzle2Events,          defaultEventHandler
+levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             yellow3Events      ,    puzzleFinalEvents,      puzzle2Events,          defaultEventHandler
+levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             yellow3Events      ,    puzzleFinalEvents,      puzzle2Events,          defaultEventHandler
 levelHandlerEnd:
 LEVEL_ID_COUNT = levelHandlerHi - levelHandlerLo
 .assert CREDITS_ID = 15, error, "creditsEvents isn't at CREDITS_ID in levelHandlerLo/Hi"

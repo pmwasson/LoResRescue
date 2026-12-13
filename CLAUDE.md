@@ -46,6 +46,13 @@ planned, so the player must not follow the friend out.
 
 ## Coding conventions (src/game.asm)
 
+- **Line endings: always DOS (CRLF)** in every text file Claude writes or
+  edits (author's rule; git stores LF and converts: `core.autocrlf`,
+  `.gitattributes` `text=auto`). In edit scripts, read and write with
+  `newline=''` (or bytes) and convert `\n` to `\r\n` exactly once: a
+  doubled conversion once left `\r\r\n` in game.asm (it assembled, but git
+  saw the whole file as changed). Afterwards check: no `\r\r\n`, no bare
+  LF, and `git ls-files --eol` shows `w/crlf`.
 - `.proc` names are camelCase (`playerUpdate`, `drawScreen1`, `moveHPlat`).
 - Game state lives in normal memory, never zero page, named like
   `playerXHi` / `playerYLo`. Zero page is only the pointers in
@@ -289,8 +296,7 @@ planned, so the player must not follow the friend out.
   the level `advanceLevel` goes to (falling off by default, the Space
   cheat). green_1 → green_2 → green_3 → green_boss; blue_1 → blue_2 → blue_3 →
   blue_boss; purple_1 → purple_2 → purple_boss (purple_3 skipped for now); yellow_1 →
-  yellow_2 → yellow_boss (yellow_3 skipped for now; its levelNext entry still
-  chains to the boss); bosses → warp; puzzle_1 → puzzle_2 (→ puzzle_2_heat after a death) → puzzle_final → title.
+  yellow_2 → yellow_3 → yellow_boss; bosses → warp; puzzle_1 → puzzle_2 (→ puzzle_2_heat after a death) → puzzle_final → title.
 - **Ghosts** (`ghostEvents`, the handler of level_blue_2 and
   level_blue_3): timed color swaps, one row per switch in the shared
   `ghost*` tables (`ghostLevel` = levelId, `ghostSwitchX` = the switch's
@@ -701,6 +707,21 @@ planned, so the player must not follow the friend out.
   against the PNG), lower ignored while armed, time-out, chomp crush,
   push down, lift, 3 hits (lake), the outro to the end, the exit to the
   warp, the right edge wall.
+- **level_yellow_3** (id 18, `yellow3Events`; the author's design, a
+  peek at the yellow boss; in progress, untested in the emulator). Bad
+  Disk sits on a ledge out of reach, drawn in the art as an exact copy
+  of the boulder's frame 0 at (`Y3_DISK_X`, `Y3_DISK_Y`) = (2,2). Falling
+  off the exit (near column 20, so the camera still shows him) doesn't end
+  the level: his 3 colors (orange, pink, brown) in that 8×8 square become
+  the background, sprite 0 takes his place (`yellowBoulder`, as in the
+  credits), `Y3_PAUSE_TICKS` 30, rocks (frame 0 a column right and back, twice,
+  `Y3_ROCK_TICKS` 12; frames 1,0,1,0 looked like rolling), rolls right to `Y3_FALL_X` 6 (a frame a column, `Y3_ROLL_TICKS`
+  5), falls down his shaft by `geyserFall` spinning (a frame and a
+  `playBubble` every `Y3_SPIN_TICKS` 4), and when his bottom reaches row
+  47 (drawn there once) `startLevel(levelNext)` = the boss, without the
+  level sound (author's choice); the boss level then drops him in again.
+  His shaft must be open at columns 6–13 from row 10 down (the author
+  widened it). Timer 1.
 - **level_puzzle_1** (id 17, `flipEvents`; was level_yellow_2; a logic
   puzzle, the author's idea and art; moved to the bonus world because it
   is a puzzle, not a platform level; checked by a simulation: shortest
@@ -1087,18 +1108,29 @@ enables:
 
 ## Open items
 
-- **Remaining game:** the author edits the placeholders: purple_3 (a copy
-  of purple_2) and yellow_3 (a copy of the old yellow_1), both skipped
-  in `levelNext` for now; they use `defaultEventHandler`. yellow_2 is
-  new (in progress), then puzzle_3 (a flip maze, no hint copy). Yellow's
+- **Remaining game:** the author edits the placeholder purple_3 (a copy
+  of purple_2, skipped in `levelNext` for now, `defaultEventHandler`) and
+  yellow_3 (the author's sketch, in progress), then puzzle_3 (a flip maze, no hint copy). Yellow's
   theme: long levels (routes well over 128 columns, like yellow_1 and
   the boss), bullets.
 - Yellow boss frames run ~87% busy (the 8×8 own-art boulder costs ~3,800
   cycles on an odd row), so its sounds are gated shorter each frame and
   sound lower/rougher than the other bosses (67–70%). Author's call: keep
-  it (no dropped frames; a rough boulder run fits). If it ever drops
-  frames: an odd-row shifted copy of the art plus a per-byte mask table
-  (~800 cycles).
+  it (no dropped frames; a rough boulder run fits). Planned fix, not
+  done (discussed 2026-12-12, author: later): masked drawing. The cost
+  is `drawSprite`'s per-pixel transparency test (~30 cycles a pixel, odd
+  rows doing each source row twice), so a shifted copy alone saves
+  little (~2,800). With a mask per art byte (screen AND mask OR art, ~24
+  cycles a byte): even ~1,800 → ~900, odd ~3,800 → ~1,200 using an
+  odd-row copy shifted down a pixel (5 byte rows). Tables for all 8
+  frames (64 columns): odd art 320 + odd mask 320 + even mask 256 = 896
+  bytes, built at startup from `yellowBoulder` into the free
+  `$0C00`–`$0FFF` (only an unused `DHGR_LOADER` constant names it); ~100
+  bytes to build them + ~100 for a masked path in `drawSprite`. Gains
+  the yellow boss's sound (frames down to ~70%, like the other bosses);
+  nothing else draws own-art sprites during play. The free alternative,
+  even rows only, would float the boulder a row above the slope half the
+  time.
 - Tune rests (discussed, not needed yet): no rest note now (every gap is
   `TUNE_GAP`; pitch 0 would buzz: the delay loop counts 256). Plan: in
   `tuneTimer`, pitch 0 = a rest: skip `playNote` but still start timer 0
