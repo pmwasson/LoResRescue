@@ -9377,7 +9377,7 @@ levelNext:
     .byte   LEVEL_PURPLE_2      ; purple_1
     .byte   LEVEL_GREEN_2       ; green_1
     .byte   LEVEL_GREEN_3       ; green_2
-    .byte   LEVEL_YELLOW_BOSS   ; yellow_1 (yellow_3 skipped for now)
+    .byte   LEVEL_YELLOW_2      ; yellow_1
     .byte   LEVEL_WARP          ; green_boss (bosses: back to the warp)
     .byte   LEVEL_BLUE_3        ; blue_2
     .byte   LEVEL_BLUE_BOSS     ; blue_3
@@ -9388,10 +9388,11 @@ levelNext:
     .byte   LEVEL_WARP          ; purple_boss
     .byte   LEVEL_PURPLE_BOSS   ; purple_3
     .byte   LEVEL_PUZZLE_2      ; puzzle_1 (the bonus world, from the title page)
-    .byte   LEVEL_YELLOW_BOSS   ; yellow_3
+    .byte   LEVEL_YELLOW_BOSS   ; yellow_3 (skipped for now)
     .byte   LEVEL_TITLE         ; puzzle_final (the bonus world's last room)
     .byte   LEVEL_PUZZLE_FINAL  ; puzzle_2 (a maze)
     .byte   LEVEL_PUZZLE_FINAL  ; puzzle_2_heat (the same maze, colored walls)
+    .byte   LEVEL_YELLOW_BOSS   ; yellow_2 (yellow_3 skipped for now)
 .repeat CREDITS_COUNT - 1, I
     .byte   LEVEL_CREDITS + I + 1   ; credits (the cheat; creditsEvents
 .endrepeat                          ;   loads the next one itself)
@@ -9413,9 +9414,9 @@ creditsDiskX:
 ; Event handler of each level, indexed by levelId (the --id given to
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
-;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_puzzle_1       18 level_yellow_3       19 level_puzzle_final   20 level_puzzle_2
-levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      puzzle2Events
-levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      puzzle2Events
+;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_puzzle_1       18 level_yellow_3       19 level_puzzle_final   20 level_puzzle_2   21 level_yellow_2
+levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      puzzle2Events,          defaultEventHandler
+levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             defaultEventHandler,    puzzleFinalEvents,      puzzle2Events,          defaultEventHandler
 levelHandlerEnd:
 LEVEL_ID_COUNT = levelHandlerHi - levelHandlerLo
 .assert CREDITS_ID = 15, error, "creditsEvents isn't at CREDITS_ID in levelHandlerLo/Hi"

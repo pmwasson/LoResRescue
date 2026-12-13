@@ -47,6 +47,7 @@ LEVEL_PAGES         = LEVEL_SIZE / 256
     LEVEL_PUZZLE_FINAL          ; 18 (id 19)
     LEVEL_PUZZLE_2              ; 19 (id 20)
     LEVEL_PUZZLE_2_HEAT         ; 20 (id 20: the same maze, colored walls)
-    LEVEL_CREDITS               ; 21 end credits: CREDITS_COUNT levels
+    LEVEL_YELLOW_2              ; 21 (id 21)
+    LEVEL_CREDITS               ; 22 end credits: CREDITS_COUNT levels
     LEVEL_COUNT = LEVEL_CREDITS + CREDITS_COUNT
 .endenum

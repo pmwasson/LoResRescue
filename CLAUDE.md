@@ -289,7 +289,7 @@ planned, so the player must not follow the friend out.
   the level `advanceLevel` goes to (falling off by default, the Space
   cheat). green_1 → green_2 → green_3 → green_boss; blue_1 → blue_2 → blue_3 →
   blue_boss; purple_1 → purple_2 → purple_boss (purple_3 skipped for now); yellow_1 →
-  yellow_boss (yellow_3 skipped for now; its levelNext entry still
+  yellow_2 → yellow_boss (yellow_3 skipped for now; its levelNext entry still
   chains to the boss); bosses → warp; puzzle_1 → puzzle_2 (→ puzzle_2_heat after a death) → puzzle_final → title.
 - **Ghosts** (`ghostEvents`, the handler of level_blue_2 and
   level_blue_3): timed color swaps, one row per switch in the shared
@@ -406,7 +406,7 @@ planned, so the player must not follow the friend out.
   The PNG has no markers (no start or background), only object paths;
   objects start over at a load (the script lists those on screen then)
   and may not be cut by a level's edge (error). All credits levels share
-  one id, `CREDITS_ID` 15 (the next new level is id 21); in the `LEVEL_*`
+  one id, `CREDITS_ID` 15 (the next new level is id 22); in the `LEVEL_*`
   enum keep them last (new levels go before `LEVEL_CREDITS`, in
   `levels.asm` and `levelNext` too). A wider PNG only needs a rebuild.
   Bad Disk spins (silent; `creditsDisk` / `creditsSpin`, sprite 0 with
@@ -482,7 +482,7 @@ planned, so the player must not follow the friend out.
   `puzzle2Events`: the first respawn in the orange one (a death in the lava, or Return)
   loads the colored one as a hint, at the same respawn point, with the checkpoints already
   reached erased (`puzzle2Types` = objType before the swap; both levels must have the same
-  objects). 21+ credits. Procs are
+  objects), 21 `level_yellow_2` (id 21; the author's, in progress). 22+ credits. Procs are
   `levelTitleData`, `levelWarpData`, `levelBlue1Data`, … Worlds: each has a
   friend whose color matches the world, 2–4 levels + a boss (planned).
   The boss level's dark green spike color is intentional.
@@ -735,7 +735,8 @@ planned, so the player must not follow the friend out.
   platforms light blue, checkpoints yellow, crumbling ledges orange,
   switches aqua (gray when inactive, set by code), drips = the spike color (poison). Spike colors: blue and
   purple magenta ($1; the author didn't like pink in purple, so the two
-  worlds share it), green dark green. Background black
+  worlds share it), green dark green, yellow purple ($3; author's choice, was
+  magenta; the yellow boss has none). Background black
   with dark blue / brown / purple walls. Ghost (shadow) pink / solid
   medium blue in level_blue_2.
 - **Add a level:** PNG in `images\`, a line in `build.bat` with a new
@@ -1088,7 +1089,10 @@ enables:
 
 - **Remaining game:** the author edits the placeholders: purple_3 (a copy
   of purple_2) and yellow_3 (a copy of the old yellow_1), both skipped
-  in `levelNext` for now; they use `defaultEventHandler`.
+  in `levelNext` for now; they use `defaultEventHandler`. yellow_2 is
+  new (in progress), then puzzle_3 (a flip maze, no hint copy). Yellow's
+  theme: long levels (routes well over 128 columns, like yellow_1 and
+  the boss), bullets.
 - Yellow boss frames run ~87% busy (the 8×8 own-art boulder costs ~3,800
   cycles on an odd row), so its sounds are gated shorter each frame and
   sound lower/rougher than the other bosses (67–70%). Author's call: keep
