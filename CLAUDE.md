@@ -295,7 +295,7 @@ planned, so the player must not follow the friend out.
   `lineOffset` table, so they fill its padding; one entry per level, asserted):
   the level `advanceLevel` goes to (falling off by default, the Space
   cheat). green_1 → green_2 → green_3 → green_boss; blue_1 → blue_2 → blue_3 →
-  blue_boss; purple_1 → purple_2 → purple_boss (purple_3 skipped for now); yellow_1 →
+  blue_boss; purple_1 → purple_2 → purple_3 → purple_boss; yellow_1 →
   yellow_2 → yellow_3 → yellow_boss; bosses → warp; puzzle_1 → puzzle_2 (→ puzzle_2_heat after a death) → puzzle_final → title.
 - **Ghosts** (`ghostEvents`, the handler of level_blue_2 and
   level_blue_3): timed color swaps, one row per switch in the shared
@@ -373,7 +373,8 @@ planned, so the player must not follow the friend out.
   36, column 116 at rows 37–39, then column 115 down, 113–117 at the
   bottom) shows as a new hole.
   level_title.png uses gray 2 only there (every other gray, trunks and
-  the hole frames' debris included, is gray 5) and must have no shadow
+  the hole frames' debris included, is gray 1, $5; no other image uses
+  gray 2 since 2026-12-12) and must have no shadow
   ring: gray 2 has to be solid until the swap (a ring with a gray 2
   middle would make it open from the first game). Falling off at
   columns `BONUS_HOLE_LEFT`..`RIGHT` (113–117) with `bonusUnlocked`
@@ -488,7 +489,7 @@ planned, so the player must not follow the friend out.
   `puzzle2Events`: the first respawn in the orange one (a death in the lava, or Return)
   loads the colored one as a hint, at the same respawn point, with the checkpoints already
   reached erased (`puzzle2Types` = objType before the swap; both levels must have the same
-  objects), 21 `level_yellow_2` (id 21; the author's, in progress). 22+ credits. Procs are
+  objects), 21 `level_yellow_2` (id 21; the author's, done). 22+ credits. Procs are
   `levelTitleData`, `levelWarpData`, `levelBlue1Data`, … Worlds: each has a
   friend whose color matches the world, 2–4 levels + a boss (planned).
   The boss level's dark green spike color is intentional.
@@ -525,7 +526,7 @@ planned, so the player must not follow the friend out.
   it (columns 29–39, rows 31–33: Nibble lands there when the crumbling
   ledges are gone; author's change, replacing a lava → wall swap in
   the outro), the exit plug (medium blue, column 1, rows 42–47), a
-  staircase of 5 light gray crumbling ledges (rows 27…11) up to the
+  staircase of 5 gray crumbling ledges (rows 27…11) up to the
   switch (35–37, row 6, in a dark blue box, nothing under it; no
   shadow color). Off screen: arm-up frame (rock in hand) columns 41–63 and
   straight-arms frame 79–101, rows 8–31, both drawn at columns 1–23
@@ -708,7 +709,9 @@ planned, so the player must not follow the friend out.
   push down, lift, 3 hits (lake), the outro to the end, the exit to the
   warp, the right edge wall.
 - **level_yellow_3** (id 18, `yellow3Events`; the author's design, a
-  peek at the yellow boss; in progress, untested in the emulator). Bad
+  peek at the yellow boss; done, played by the author in AppleWin;
+  Nibble can't get past column 110, so the boulder only shows at the start
+  and the end). Bad
   Disk sits on a ledge out of reach, drawn in the art as an exact copy
   of the boulder's frame 0 at (`Y3_DISK_X`, `Y3_DISK_Y`) = (2,2). Falling
   off the exit (near column 20, so the camera still shows him) doesn't end
@@ -823,6 +826,22 @@ touch). Fill the pixels the object sweeps but doesn't start on:
   same 1-pixel-high rule.
 - More than 30 objects is an error.
 
+## Frame timing (scripts/frameTime.py)
+
+`python3 scripts\frameTime.py LEVEL [--frames N] [--at X,Y] [--input
+"0:right 60:right+jump 64:none"] [--top N] [--csv FILE]` (not part of the
+build) runs the real game in a 6502 emulator (`scripts/emu6502.py`:
+cycle-counting NMOS core, page crossings and branches counted, no
+decimal mode): `gameStart`, `startLevel(LEVEL)` (number or enum name,
+e.g. purple_3), then `gameLoop` as a 64K IIe with no joystick; each
+`waitVBL` call ends a frame (skipped). Prints the average and worst
+frames against 17,030 cycles (65 × 262), the procedures costing most
+per frame (inclusive) and the slowest frames' breakdown. Needs
+`build\loresrescue.lbl`: `build.bat` assembles with `-g -Ln
+loresrescue.lbl` (the binary is byte identical). Checked against the
+known numbers: drawScreen ~9,500 cycles, the yellow boss 81% average,
+91% worst (CLAUDE.md said ~87%).
+
 ## Level design hints (player reach)
 
 `scripts/mazeHeat.py level.png out.png [--equal] [--big]` (not part of the build):
@@ -882,7 +901,10 @@ Types: `OBJ_NONE=0`, `HPLAT=1`, `VPLAT=2`, `CHECKPOINT=3`, `LEDGE=4`,
 `PLAT_TICKS=12` ticks, on the tick given by `objPhase` = starting row mod
 12 (a 30-byte table in game memory, set by `initObjects`), so the drawing
 is spread over frames and platforms starting in the same row stay in
-step. `checkObjects` dispatches the rest. Staggering plus the fast
+step. `checkObjects` dispatches the rest (platforms that didn't move
+this tick are skipped first, the others go through the `checkObjectLo/Hi`
+table by type: keep it in `OBJ_*` order; saved ~600 cycles a frame in
+purple_3's 26 objects). Staggering plus the fast
 `drawObjRow` (~36 cycles/pixel) fixed level2's (now level_purple_1) dropped frames (11
 platforms; tested).
 
@@ -973,6 +995,11 @@ platforms; tested).
   Emulator-tested: blue_2, blue_3 (gray after the flash, back on 481
   ticks later; with switches recolored light green/yellow they come
   back in their own colors), the blue boss, the green boss.
+- **Overlays:** `drawOverlays` (bullet warnings, ghost switches) does
+  nothing in a level with neither (`overlayCount`, counted by
+  `initObjects`; ~650 cycles a frame in purple_3). With the `checkObjects`
+  skip, purple_3 (26 objects) went from 87% / 99–101% worst to 79% / 92%
+  (frameTime.py); the author saw no more dropped frames in AppleWin.
 - **Ghost switch** (the author's idea, for flip puzzles): not solid, posts
   `EVT_SWITCH` (`SWITCH_INSIDE`) when the player enters it, re-armed once
   they're out. Never in the background (`paintSwitch` skips it):
@@ -1108,10 +1135,12 @@ enables:
 
 ## Open items
 
-- **Remaining game:** the author edits the placeholder purple_3 (a copy
-  of purple_2, skipped in `levelNext` for now, `defaultEventHandler`) and
-  yellow_3 (the author's sketch, in progress), then puzzle_3 (a flip maze, no hint copy). Yellow's
-  theme: long levels (routes well over 128 columns, like yellow_1 and
+- **Remaining game:** the yellow world is done (2026-12-12). Left: the
+  author's purple_3 (in progress; chained after purple_2, handler
+  `flipEvents` like puzzle_1: its switch (11,6) opens the medium blue
+  door (15–17, rows 20–22) and makes the pink shadow ring (7–9, rows
+  29–31) solid, and back, no timer), then puzzle_3 (a flip maze, no hint copy).
+  Yellow's theme: long levels (routes well over 128 columns, like yellow_1 and
   the boss), bullets.
 - Yellow boss frames run ~87% busy (the 8×8 own-art boulder costs ~3,800
   cycles on an odd row), so its sounds are gated shorter each frame and

@@ -1033,29 +1033,33 @@ done:
 ; Ghost switches (drawGhostSwitch), and flash a white pixel at the start (objMin) of each bullet that fires
 ; within BULLET_WARN ticks (timer objDir in BULLET_WAIT-BULLET_WARN ..
 ; BULLET_WAIT-1), on for 4 ticks, off for 4. Uses objIndex
+; Nothing to do in a level without either (overlayCount = 0, counted by
+; initObjects; objects only ever become OBJ_NONE, so it never grows)
 ;-----------------------------------------------------------------------------
 
 .proc   drawOverlays
 
-    ldx     #0
+    lda     overlayCount
+    beq     done                ; no bullets or ghost switches
+    ldx     objCount
 loop:
-    cpx     objCount
-    bcs     done
+    dex
+    bmi     done
     lda     objType,x
-    cmp     #OBJ_GHOST_SWITCH
-    bne     notGhost
-    jsr     drawGhostSwitch
-    jmp     next
-notGhost:
     cmp     #OBJ_BULLET
-    bne     next
+    beq     bullet
+    cmp     #OBJ_GHOST_SWITCH
+    bne     loop
+    jsr     drawGhostSwitch     ; (returns X = objIndex)
+    jmp     loop
+bullet:
     lda     objDir,x
     cmp     #BULLET_WAIT - BULLET_WARN
-    bcc     next                ; still waiting
+    bcc     loop                ; still waiting
     cmp     #BULLET_WAIT
-    bcs     next                ; fired
+    bcs     loop                ; fired
     and     #4
-    beq     next                ; flash off
+    beq     loop                ; flash off
     stx     objIndex
     lda     objY,x
     pha
@@ -1066,9 +1070,7 @@ notGhost:
     tya
     jsr     plotWhite
     ldx     objIndex
-next:
-    inx
-    bne     loop
+    jmp     loop
 done:
     rts
 
@@ -2039,6 +2041,7 @@ bump:                           ; stay in this row at its top edge
 
     lda     #0
     sta     platTimer
+    sta     overlayCount
 
     ldx     objCount
 loop:
@@ -2057,11 +2060,15 @@ mod:
     lda     objType,x
     beq     next                ; OBJ_NONE: empty slot
     cmp     #OBJ_GHOST_SWITCH
-    beq     next                ; never in the background (drawOverlays)
+    bne     notGhost
+    inc     overlayCount        ; never in the background (drawOverlays)
+    jmp     next
+notGhost:
     cmp     #OBJ_CHECKPOINT
     beq     column
     cmp     #OBJ_BULLET
     bne     notBullet
+    inc     overlayCount        ; (its warning pixel: drawOverlays)
     jsr     staggerTimer        ; starts invisible: not drawn
     jmp     next
 notBullet:
@@ -2539,68 +2546,67 @@ done:
 loop:
     dex
     bmi     done
-    stx     objIndex
     lda     objType,x
-    cmp     #OBJ_CHECKPOINT
-    bne     notCheckpoint
-    jsr     touchCheckpoint
-    jmp     next
-notCheckpoint:
-    cmp     #OBJ_LEDGE
-    bne     notLedge
-    jsr     updateLedge
-    jmp     next
-notLedge:
-    cmp     #OBJ_DRIP
-    bne     notDrip
-    bit     inputLocked         ; controls locked (a cutscene): wait
-    bmi     next
-    jsr     updateDrip
-    jmp     next
-notDrip:
-    cmp     #OBJ_GEYSER
-    bne     notGeyser
-    bit     inputLocked         ; controls locked (a cutscene): wait
-    bmi     next
-    jsr     updateGeyser
-    jmp     next
-notGeyser:
-    cmp     #OBJ_BULLET
-    bne     notBullet
-    bit     inputLocked         ; controls locked (a cutscene): wait
-    bmi     next
-    jsr     updateBullet
-    jmp     next
-notBullet:
-    cmp     #OBJ_SWITCH
-    bne     notSwitch
-    jsr     checkSwitch
-    jmp     next
-notSwitch:
-    cmp     #OBJ_GHOST_SWITCH
-    bne     notGhostSwitch
-    jsr     checkGhostSwitch
-    jmp     next
-notGhostSwitch:
-    cmp     #OBJ_HPLAT
-    beq     platform
-    cmp     #OBJ_VPLAT
-    bne     next
-platform:
-    lda     objPhase,x          ; moveObjects just moved this platform?
+    beq     loop                ; OBJ_NONE
+    cmp     #OBJ_VPLAT+1
+    bcs     other               ; not a platform
+    lda     objPhase,x          ; a platform: moveObjects just moved it?
     cmp     platTimer
-    bne     next
+    bne     loop                ; no (most ticks): nothing to do
+    stx     objIndex
     jsr     checkRider          ; riding: tick in time with the moves
     lda     platRider
     beq     next
     lda     #SND_RIDE
     jsr     playSoundIfIdle
+    jmp     next
+other:
+    stx     objIndex
+    jsr     dispatch            ; its handler (X = objIndex)
 next:
     ldx     objIndex
     jmp     loop
 done:
     rts
 
+dispatch:                       ; A = type: jump to checkObjectLo/Hi's
+    tay                         ;   entry (an RTS to address - 1); its
+    lda     checkObjectHi,y     ;   RTS returns to next
+    pha
+    lda     checkObjectLo,y
+    pha
+    rts
+
+.endproc
+
+; checkObjects' handlers by type (address - 1, for its RTS jump). Drips,
+; bullets and geysers wait while the controls are locked (a cutscene)
+.assert OBJ_NONE = 0 && OBJ_HPLAT = 1 && OBJ_VPLAT = 2, error, "checkObjects: platforms must be types 1 and 2"
+.assert OBJ_CHECKPOINT = 3 && OBJ_LEDGE = 4 && OBJ_DRIP = 5 && OBJ_BULLET = 6, error, "checkObject table order"
+.assert OBJ_SWITCH = 7 && OBJ_GEYSER = 8 && OBJ_GHOST_SWITCH = 9, error, "checkObject table order"
+checkObjectLo:  .lobytes    checkNothing-1, checkNothing-1, checkNothing-1, touchCheckpoint-1, updateLedge-1, checkDrip-1, checkBullet-1, checkSwitch-1, checkGeyser-1, checkGhostSwitch-1
+checkObjectHi:  .hibytes    checkNothing-1, checkNothing-1, checkNothing-1, touchCheckpoint-1, updateLedge-1, checkDrip-1, checkBullet-1, checkSwitch-1, checkGeyser-1, checkGhostSwitch-1
+
+.proc   checkDrip
+    bit     inputLocked         ; controls locked (a cutscene): wait
+    bmi     checkNothing
+    jmp     updateDrip          ; tail call
+.endproc
+
+.proc   checkBullet
+    bit     inputLocked
+    bmi     checkNothing
+    jmp     updateBullet        ; tail call
+.endproc
+
+.proc   checkGeyser
+    bit     inputLocked
+    bmi     checkNothing
+    jmp     updateGeyser        ; tail call
+.endproc
+
+.proc   checkNothing
+    rts
 .endproc
 
 ;-----------------------------------------------------------------------------
@@ -9453,6 +9459,7 @@ pixelColor:     .byte   0       ; setPixel color (shifted for odd rows)
 pixelRow:       .byte   0       ; setPixel saves Y here
 
 platTimer:      .byte   0       ; platform tick, PLAT_TICKS-1 .. 0 (moveObjects)
+overlayCount:   .byte   0       ; bullets + ghost switches at the level start (drawOverlays)
 
 ; Per object state kept outside the level data (set by initObjects)
 OBJ_TABLE_SIZE  = 30            ; entries per obj* table (see imageConvert.py)
@@ -9553,7 +9560,7 @@ levelNext:
     .byte   LEVEL_BLUE_3        ; blue_2
     .byte   LEVEL_BLUE_BOSS     ; blue_3
     .byte   LEVEL_WARP          ; blue_boss
-    .byte   LEVEL_PURPLE_BOSS   ; purple_2 (purple_3 skipped for now)
+    .byte   LEVEL_PURPLE_3      ; purple_2
     .byte   LEVEL_WARP          ; yellow_boss
     .byte   LEVEL_GREEN_BOSS    ; green_3
     .byte   LEVEL_WARP          ; purple_boss
@@ -9586,8 +9593,8 @@ creditsDiskX:
 ; imageConvert.py in build.bat). Ids without an entry get
 ; defaultEventHandler. Keep the two tables in step
 ;                       id: 0 level_title        1 level_warp            2 level_blue_1          3 level_purple_1        4 level_green_1         5 level_green_2         6 level_yellow_1        7 level_green_boss      8 level_blue_2          9 level_blue_3          10 level_blue_boss       11 level_purple_2        12 level_yellow_boss     13 level_green_3         14 level_purple_boss    15 credits (all)        16 level_purple_3       17 level_puzzle_1       18 level_yellow_3       19 level_puzzle_final   20 level_puzzle_2   21 level_yellow_2
-levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             yellow3Events      ,    puzzleFinalEvents,      puzzle2Events,          defaultEventHandler
-levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          defaultEventHandler,    flipEvents,             yellow3Events      ,    puzzleFinalEvents,      puzzle2Events,          defaultEventHandler
+levelHandlerLo: .lobytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          flipEvents         ,    flipEvents,             yellow3Events      ,    puzzleFinalEvents,      puzzle2Events,          defaultEventHandler
+levelHandlerHi: .hibytes    titleEvents,            warpEvents,             defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    defaultEventHandler,    boss1Events,            ghostEvents,            ghostEvents,            blueBossEvents,         defaultEventHandler,    yellowBossEvents,       defaultEventHandler,    purpleBossEvents,       creditsEvents,          flipEvents         ,    flipEvents,             yellow3Events      ,    puzzleFinalEvents,      puzzle2Events,          defaultEventHandler
 levelHandlerEnd:
 LEVEL_ID_COUNT = levelHandlerHi - levelHandlerLo
 .assert CREDITS_ID = 15, error, "creditsEvents isn't at CREDITS_ID in levelHandlerLo/Hi"

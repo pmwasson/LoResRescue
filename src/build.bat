@@ -53,7 +53,7 @@ python3 ..\scripts\packLevels.py levels.bin >  ..\build\levelsPacked.asm  || exi
 
 :: Lo-Res Rescue
 ca65 -I ..\src -I ..\build -t apple2 ..\src\game.asm -l game.dis -o ..\build\game.o || exit
-cl65 -I ..\src --asm-include-dir ..\build -t apple2 -u __EXEHDR__ ..\src\game.asm apple2.lib  -o loresrescue.apple2 -C ..\src\start2000.cfg || exit
+cl65 -g -I ..\src --asm-include-dir ..\build -t apple2 -u __EXEHDR__ ..\src\game.asm apple2.lib  -o loresrescue.apple2 -C ..\src\start2000.cfg -Ln loresrescue.lbl || exit
 
 ::---------------------------------------------------------------------------
 :: Build disk
