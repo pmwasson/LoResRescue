@@ -619,9 +619,9 @@ planned, so the player must not follow the friend out.
   from above the screen), thunk; the first time `TUNE_BOSS` plays and
   the controls stay locked until it ends, then they come back and it
   rolls (`ybWait` = `YB_WAIT_TUNE`; author's request); a respawn at the
-  start: controls back at once, it rolls after `YB_WAIT` 60. A checkpoint respawn
-  (`EVT_RESPAWN`) puts it `YB_GAP` 16 columns behind him, rolling after
-  `YB_WAIT`. Timers: 0 tune, 1 every tick (`ybTick`: boulder, friend
+  start: controls back at once, and it rolls at once (`YB_WAIT` 0). A checkpoint respawn
+  (`EVT_RESPAWN`) puts it `YB_GAP` 16 columns behind him, rolling at once
+  (author's request: a 60-tick wait after dying was too easy; a gap of 8 too hard). Timers: 0 tune, 1 every tick (`ybTick`: boulder, friend
   steps), 2 outro (`ybPhase`: FALL, DROP, RUN, SPIN, SMASHED, SONG, CHEER,
   RUNOFF, DONE).
   End: the yellow world's friend (light blue) hops in the cage (medium blue $6, like the other bosses; columns
@@ -768,14 +768,16 @@ planned, so the player must not follow the friend out.
   `Level` line; a `LEVEL_*` entry at the same position in the
   `levelDefs.asm` enum; a `levelNext` entry and a `levelHandlerLo/Hi`
   entry for its id in `game.asm`.
-- **Memory** (2026-12-06, every level in, 3 of them placeholder copies):
-  the binary loads at `$2000` and ends at `$A030` (asserted at most
-  `$BF00`). `lineOffset` is page aligned, so the end moves in 256 byte
-  steps: 7,857 bytes really left for code and levels (`levelHandlerEnd`
-  to `$BE00`; debug build). Below the binary, `$0C00`–`$0FFF` and
-  `$1F00`–`$1FFF` are free too (not loaded: garbage at startup). 16,077 bytes are packed levels (22, incl. 4
-  of credits); a playable level is 540–960. If it ever runs out: aux
-  memory (as in commit a7351ab).
+- **Memory** (2026-12-12, every planned level in: 22 levels + 4 of
+  credits): the binary loads at `$2000` and ends at `$B130` (asserted at
+  most `$BF00`). `lineOffset` is page aligned, so the end moves in 256
+  byte steps: 3,554 bytes really left for code and levels
+  (`levelHandlerEnd` `$B01E` to `$BE00`; debug build). Below the binary,
+  `$0C00`–`$0FFF` and `$1F00`–`$1FFF` are free too (not loaded: garbage
+  at startup; `$1D00`–`$1EFF` is the flip puzzles' byte list). 19,218
+  bytes are packed levels (26, incl. 4 of credits); a playable level is
+  470–1,000 (puzzle_2_heat 1,360). If it ever runs out: aux memory (as in
+  commit a7351ab).
 
 ## Level PNG format (scripts/imageConvert.py --level)
 

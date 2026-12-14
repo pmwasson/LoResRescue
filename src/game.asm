@@ -6711,9 +6711,10 @@ YB_SPRITE           = 0
 YB_SIZE             = 8         ; 8x8 frames
 YB_TOP              = 13        ; floor row at distance 0
 YB_SPEED            = $29       ; columns per tick, 8.8 (Nibble: MAX_VX)
-YB_GAP              = 16        ; Nibble's distance - the boulder's at the
-                                ;   start and on a respawn
-YB_WAIT             = 60        ; ticks before it rolls (start, respawn)
+YB_GAP              = 16        ; Nibble's distance - the boulder's on a
+                                ;   checkpoint respawn
+YB_WAIT             = 0         ; ticks before it rolls after a respawn (none:
+                                ;   author's request, too easy with a wait)
 YB_CAGE_HIT         = 242       ; smashes into the cage here (right edge
                                 ;   on column 121)
 YB_NO_HOP           = 232       ; no new hops from here on (it must not
@@ -7057,7 +7058,7 @@ again:
     jmp     unlockInput         ; tail call
 .endproc
 
-; The boulder YB_GAP columns behind Nibble, waiting YB_WAIT ticks
+; The boulder YB_GAP columns behind Nibble, rolling after YB_WAIT ticks
 .proc   ybPlace
     lda     #YB_PHASE_RUN
     sta     ybPhase
