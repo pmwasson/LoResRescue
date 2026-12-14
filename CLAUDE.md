@@ -296,7 +296,8 @@ planned, so the player must not follow the friend out.
   the level `advanceLevel` goes to (falling off by default, the Space
   cheat). green_1 → green_2 → green_3 → green_boss; blue_1 → blue_2 → blue_3 →
   blue_boss; purple_1 → purple_2 → purple_3 → purple_boss; yellow_1 →
-  yellow_2 → yellow_3 → yellow_boss; bosses → warp; puzzle_1 → puzzle_2 (→ puzzle_2_heat after a death) → puzzle_final → title.
+  yellow_2 → yellow_3 → yellow_boss; bosses → warp; puzzle_1 → puzzle_final → title (puzzle_2, the maze, is skipped: the author's
+  choice, as it wasn't fun to play; it's still in the build, unreachable).
 - **Ghosts** (`ghostEvents`, the handler of level_blue_2 and
   level_blue_3): timed color swaps, one row per switch in the shared
   `ghost*` tables (`ghostLevel` = levelId, `ghostSwitchX` = the switch's
@@ -921,16 +922,10 @@ purple_3's 26 objects). Staggering plus the fast
 platforms; tested).
 
 - **Platforms:** carry riders (`checkRider`), push the player, crush if no
-  room. **Sleeping platforms** (author's idea, for purple_2: a ride back
-  up after falling, without dying): a platform drawn gray
-  (`SWITCH_OFF_COLOR`) stays put (solid) until the player reaches the
-  checkpoint nearest to it by column (`pairSleepers` at the level start
-  stores that checkpoint's index in `objSleep`, $FF = awake; a reached
-  checkpoint becomes `OBJ_NONE`, so it can't be found later); then
-  `reachCheckpoint` turns it light blue (`PLAT_WAKE_COLOR`) and it moves.
-  Stays awake through respawns. Debug `BRK` (X = the platform) if a gray
-  platform has no checkpoint. purple_2: (31,23) → checkpoint (36,12),
-  (66,24) → (71,12), both rising to row 15. Tested by the author in AppleWin. Horizontal moves erase 1 pixel and draw 1; vertical moves erase and
+  room. (Sleeping gray platforms that woke at a checkpoint, made for
+  purple_2, were removed with purple_2's vertical platforms after
+  feedback: it has lava under its horizontal platform instead.)
+  Horizontal moves erase 1 pixel and draw 1; vertical moves erase and
   redraw a row (`drawObjRow`).
 - **Checkpoint:** solid column; touching it sets the respawn point, removes
   it, posts `EVT_CHECKPOINT`.

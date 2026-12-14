@@ -58,8 +58,7 @@ If the names sound familiar, you've probably typed them into Applesoft BASIC.
   with moving platforms that carry you, push you and can crush you.
 - **Lots to dodge and use:**
   - **Lava:** each level picks its own deadly color.
-  - **Moving platforms:** horizontal and vertical. A gray one sleeps until
-    you reach the checkpoint next to it, then gives you a ride back up.
+  - **Moving platforms:** horizontal and vertical.
   - **Crumbling ledges:** they flash, crack and fall away after you step on
     them.
   - **Drips:** water is harmless, poison kills.

@@ -2091,67 +2091,6 @@ next:
     ldx     objIndex
     jmp     loop
 done:
-    ; fall through
-.endproc
-
-;-----------------------------------------------------------------------------
-; pairSleepers
-;
-; A gray platform (SWITCH_OFF_COLOR, author's idea) sleeps until the
-; player reaches the checkpoint nearest to it by column (its objSleep =
-; that checkpoint's index; $FF = awake, every other object). Paired here
-; at the level start, since a reached checkpoint becomes OBJ_NONE.
-; reachCheckpoint wakes it: light blue, moving
-;-----------------------------------------------------------------------------
-
-.proc   pairSleepers
-
-    ldx     objCount
-loop:
-    dex
-    bmi     done
-    lda     #$FF                ; awake
-    sta     objSleep,x
-    lda     objType,x
-    cmp     #OBJ_HPLAT
-    beq     platform
-    cmp     #OBJ_VPLAT
-    bne     loop
-platform:
-    lda     objColor,x
-    cmp     #SWITCH_OFF_COLOR
-    bne     loop
-    lda     #$FF                ; the nearest checkpoint (Y), distance
-    sta     sleepBest
-    ldy     objCount
-find:
-    dey
-    bmi     found
-    lda     objType,y
-    cmp     #OBJ_CHECKPOINT
-    bne     find
-    lda     objX,x              ; |column difference|, round the level
-    sec
-    sbc     objX,y
-    and     #LEVEL_WIDTH-1
-    cmp     #LEVEL_WIDTH/2
-    bcc     :+
-    eor     #LEVEL_WIDTH-1      ; 128 - d (- 1: same order)
-:
-    cmp     sleepBest
-    bcs     find
-    sta     sleepBest
-    tya
-    sta     objSleep,x
-    jmp     find
-found:
-.if ::DEBUG
-    lda     objSleep,x
-    bpl     loop
-    brk                         ; a gray platform with no checkpoint: X
-.endif
-    jmp     loop
-done:
     rts
 
 .endproc
@@ -2198,8 +2137,6 @@ loop:
     lda     objPhase,x
     cmp     platTimer
     bne     loop                ; not this platform's tick
-    lda     objSleep,x
-    bpl     loop                ; asleep until its checkpoint (gray)
     stx     objIndex
     lda     objType,x
     cmp     #OBJ_HPLAT
@@ -3197,9 +3134,7 @@ inside:
 
 SWITCH_FLASH        = 8         ; ticks a pressed switch shows white
 SWITCH_OFF_COLOR    = $5        ; gray: inactive (not for a level whose
-                                ;   background or shadow color is gray;
-                                ;   a gray platform sleeps: pairSleepers)
-PLAT_WAKE_COLOR     = $7        ; light blue: a woken platform
+                                ;   background or shadow color is gray)
 
 .proc   pressSwitch
     lda     #SWITCH_FLASH
@@ -3436,23 +3371,6 @@ reappear:
     jsr     drawObjColumn       ; erase
     lda     #OBJ_NONE
     sta     objType,x
-    ldy     objCount            ; wake its sleeping platforms
-wake:
-    dey
-    bmi     posted
-    txa
-    cmp     objSleep,y
-    bne     wake
-    lda     #$FF
-    sta     objSleep,y
-    lda     #PLAT_WAKE_COLOR
-    sta     objColor,y
-    sty     sleepBest           ; (drawObjRow returns X = objIndex)
-    ldx     sleepBest
-    jsr     drawObjRow
-    ldy     sleepBest
-    jmp     wake
-posted:
     lda     #EVT_CHECKPOINT
     jmp     postEvent           ; tail call (X = object)
 
@@ -9471,9 +9389,6 @@ OBJ_TABLE_SIZE  = 30            ; entries per obj* table (see imageConvert.py)
 .assert objX - objType = OBJ_TABLE_SIZE, error, "OBJ_TABLE_SIZE doesn't match the level data"
 objPhase:       .res    OBJ_TABLE_SIZE  ; tick the platform moves on
 objOnColor:     .res    OBJ_TABLE_SIZE  ; its color in the level (switchOn)
-objSleep:       .res    OBJ_TABLE_SIZE  ; a gray platform: its checkpoint
-                                        ;   ($FF = awake; pairSleepers)
-sleepBest:      .byte   0       ; pairSleepers / reachCheckpoint
 objIndex:       .byte   0       ; object being processed
 puzzle2Types:   .res    OBJ_TABLE_SIZE  ; puzzle2Events: objType before the swap
 puzzle2X:       .byte   0       ; puzzle2Events: the respawn point
@@ -9570,7 +9485,8 @@ levelNext:
     .byte   LEVEL_GREEN_BOSS    ; green_3
     .byte   LEVEL_WARP          ; purple_boss
     .byte   LEVEL_PURPLE_BOSS   ; purple_3
-    .byte   LEVEL_PUZZLE_2      ; puzzle_1 (the bonus world, from the title page)
+    .byte   LEVEL_PUZZLE_FINAL  ; puzzle_1 (the bonus world, from the title page;
+                                ;   skips the maze: author's choice, not fun)
     .byte   LEVEL_YELLOW_BOSS   ; yellow_3 (yellow3Events: the boss falls first)
     .byte   LEVEL_TITLE         ; puzzle_final (the bonus world's last room)
     .byte   LEVEL_PUZZLE_FINAL  ; puzzle_2 (a maze)
