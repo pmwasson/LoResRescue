@@ -296,8 +296,10 @@ planned, so the player must not follow the friend out.
   the level `advanceLevel` goes to (falling off by default, the Space
   cheat). green_1 → green_2 → green_3 → green_boss; blue_1 → blue_2 → blue_3 →
   blue_boss; purple_1 → purple_2 → purple_3 → purple_boss; yellow_1 →
-  yellow_2 → yellow_3 → yellow_boss; bosses → warp; puzzle_1 → puzzle_final → title (puzzle_2, the maze, is skipped: the author's
-  choice, as it wasn't fun to play; it's still in the build, unreachable).
+  yellow_2 → yellow_3 → yellow_boss; bosses → warp; puzzle_1 → puzzle_2 → puzzle_3 → puzzle_final → title (the bonus world:
+  three flip puzzles; 2026-12-14 the author's maze puzzle_2 and its colored
+  hint copy were deleted, play testers didn't like it, and the puzzles
+  renumbered: the old puzzle_1 is now puzzle_3).
 - **Ghosts** (`ghostEvents`, the handler of level_blue_2 and
   level_blue_3): timed color swaps, one row per switch in the shared
   `ghost*` tables (`ghostLevel` = levelId, `ghostSwitchX` = the switch's
@@ -414,7 +416,7 @@ planned, so the player must not follow the friend out.
   The PNG has no markers (no start or background), only object paths;
   objects start over at a load (the script lists those on screen then)
   and may not be cut by a level's edge (error). All credits levels share
-  one id, `CREDITS_ID` 15 (the next new level is id 22); in the `LEVEL_*`
+  one id, `CREDITS_ID` 15 (the next new level is id 23); in the `LEVEL_*`
   enum keep them last (new levels go before `LEVEL_CREDITS`, in
   `levels.asm` and `levelNext` too). A wider PNG only needs a rebuild.
   Bad Disk spins (silent; `creditsDisk` / `creditsSpin`, sprite 0 with
@@ -483,14 +485,10 @@ planned, so the player must not follow the friend out.
   `level_yellow_boss`, 13 `level_green_3` (the author's, with geysers,
   done for now), 14 `level_purple_boss` (appended; play order comes from `levelNext`).
   Then number ≠ id (id 15 = the credits): 15 `level_purple_3` (id 16),
-  16 `level_puzzle_1` (id 17; was level_yellow_2, then level_bonus_1), 17 `level_yellow_3` (id 18), 18 `level_puzzle_final` (id 19), 19 `level_puzzle_2` (id 20; a maze, the author's, from
-  `level_puzzle_2_orange.png`, the art to edit), 20 `level_puzzle_2_heat` (id 20 too: the
-  same maze with its walls colored by distance to the exit, `level_puzzle_2.png`, generated
-  by `mazeHeat.py` from the orange one; regenerate it after any maze change). Both use
-  `puzzle2Events`: the first respawn in the orange one (a death in the lava, or Return)
-  loads the colored one as a hint, at the same respawn point, with the checkpoints already
-  reached erased (`puzzle2Types` = objType before the swap; both levels must have the same
-  objects), 21 `level_yellow_2` (id 21; the author's, done). 22+ credits. Procs are
+  16 `level_puzzle_3` (id 17; was level_yellow_2, then level_bonus_1, then
+  level_puzzle_1), 17 `level_yellow_3` (id 18), 18 `level_puzzle_final` (id 19),
+  19 `level_yellow_2` (id 20; the author's, done), 20 `level_puzzle_1` (id 21),
+  21 `level_puzzle_2` (id 22). 22+ credits. Procs are
   `levelTitleData`, `levelWarpData`, `levelBlue1Data`, … Worlds: each has a
   friend whose color matches the world, 2–4 levels + a boss (planned).
   The boss level's dark green spike color is intentional.
@@ -726,7 +724,8 @@ planned, so the player must not follow the friend out.
   level sound (author's choice); the boss level then drops him in again.
   His shaft must be open at columns 6–13 from row 10 down (the author
   widened it). Timer 1.
-- **level_puzzle_1** (id 17, `flipEvents`; was level_yellow_2; a logic
+- **Flip puzzles** (`flipEvents`): level_puzzle_1, _2 (below) and
+  level_puzzle_3 (id 17; was level_yellow_2, then puzzle_1; a logic
   puzzle, the author's idea and art; moved to the bonus world because it
   is a puzzle, not a platform level; checked by a simulation: shortest
   solution 12 room moves, two one-way drops, nothing stuck): every press of any switch exchanges medium blue (solid) and pink
@@ -744,6 +743,49 @@ planned, so the player must not follow the friend out.
   1 (drawn blue), switches = moves between a room's two states; ledges are
   the reverse (a blue one is usable in 0). A ghost switch in a drop = a
   one-way edge that also changes the state.
+- **Planning more flip puzzles** (2026-12-14, the author's request: two
+  more like puzzle_1, the author draws them, Claude makes the graphs).
+  The author's spec: 7–10 rooms, a loop or two at the start, and an exit
+  route of 3–4 rooms that **reuses rooms of the loops** through passages
+  of its own that open only in the right polarity, so the player has to
+  bring a room into the state that opens the exit (as in puzzle_1). A
+  tail of new rooms after a gateway was rejected: a plain path, no
+  challenge. Say where every switch is, solid and ghost. Never stuck.
+  Method (Claude's, scripts were in the session scratchpad, not the
+  repo; rebuild them if needed): state = (room, polarity), 0 = as drawn;
+  an edge = (a, b, open in any/0/1, two-way or one-way drop, ghost flip
+  or not; ghosts only on drops); a solid switch = (r, p) → (r, 1−p).
+  BFS from (S, 0) for the shortest solution; a reverse BFS from the exit
+  states finds stuck states (any reachable state that can't reach the
+  exit). Constraints: drops acyclic (they must stack by height), every
+  room reached, every passage used in some reachable state, the exit
+  passages only at the end of the shortest solution. Random sampling
+  gave short, easy graphs (walk to a switch, press, leave); hill
+  climbing (mutate one passage's condition / direction / ghost, or the
+  switch set) worked, scored on room moves, polarity changes (presses +
+  ghosts, capped), rooms revisited, the longest distance to the exit,
+  exit rooms visited earlier in the wrong polarity, minus extra
+  switches and a switch in the exit route's first room. Then prune by
+  hand (a room only entered by an exit passage is a dead tail: removed).
+  Drawn by the author and checked with the game's physics (Claude's
+  simulator: every place × polarity, presses at the moment of contact;
+  no stuck state in either):
+  - **level_puzzle_1** (id 21): rooms S, A–F; switches in B and D;
+    ghosts in the drops E→D, D→C and B→E. S↔A 1, B↔C 1, C↔S 0, C↔F 0,
+    F↔E 0; exit route B→E ghost, E↔A 1, A→X. Fewest polarity changes 5.
+    The S↔A door is never usable (S is only reached in 0): a tease, the
+    author's choice.
+  - **level_puzzle_2** (id 22): rooms S, A, B, C, D, F, G; switches in
+    B, D and G; a ghost in the walled 3-wide drop C→corridor to D (a
+    1-wide ghost in a wider shaft can be left and re-entered: two flips).
+    S↔A pink door, B→S through the wrap (a pink door, or S is a dead end
+    in 1), B↔C pink door, B↔D blue hatch + lift, G↔corridor the ring
+    (pink), G→F pink stairs (the top step, blue, opens into F in 1), C↔A
+    pink ladder under a blue hatch, A→X a blue ledge. Fewest polarity
+    changes 3: press B, drop to D, press D, walk to G, press G, climb to
+    F, C, up the ladder, out.
+  Once a level is drawn, encode its real doors and ledges and re-check
+  (jump reach can add passages).
 - **level_puzzle_final** (id 19, `puzzleFinalEvents`; the author's art
   and idea): the bonus world's last room, "THANKS FOR PLAYING" in purple
   letters (rows 17–23) in an orange cave. Nibble starts at (26,11) and
@@ -775,9 +817,9 @@ planned, so the player must not follow the friend out.
   byte steps: 3,554 bytes really left for code and levels
   (`levelHandlerEnd` `$B01E` to `$BE00`; debug build). Below the binary,
   `$0C00`–`$0FFF` and `$1F00`–`$1FFF` are free too (not loaded: garbage
-  at startup; `$1D00`–`$1EFF` is the flip puzzles' byte list). 19,218
-  bytes are packed levels (26, incl. 4 of credits); a playable level is
-  470–1,000 (puzzle_2_heat 1,360). If it ever runs out: aux memory (as in
+  at startup; `$1D00`–`$1EFF` is the flip puzzles' byte list). 17,932
+  bytes are packed levels (26, incl. 4 of credits; 2026-12-14); a playable level is
+  470–1,000. If it ever runs out: aux memory (as in
   commit a7351ab).
 
 ## Level PNG format (scripts/imageConvert.py --level)
@@ -862,15 +904,13 @@ simulates the player's moves from the start (game.asm's physics) and
 writes a copy with the walls (orange $9, `--wall`) colored by time to the exit, purple /
 dark blue / medium blue / light blue / orange, split at the checkpoints
 (at most 4; or 4 equal bands); a wall between passages takes the colder one. Made for
-puzzle_2 (the author's maze): `python3 scripts\mazeHeat.py
-images\level_puzzle_2_orange.png images\level_puzzle_2.png`; warns about
-places with no way out.
+the author's maze (deleted 2026-12-14); warns about places with no way out.
 
 
 **Never stuck** (author's rule, every level): the player must never have to
 press Return, or even know about it. From every place (and, in a flip
 puzzle, every state) they can reach, there must be a way on, or a death
-that respawns them somewhere with one. puzzle_1 has no way to die and no
+that respawns them somewhere with one. The flip puzzles have no way to die and no
 checkpoints, so there every reachable room and state needs a route to the
 exit without Return.
 
@@ -1148,7 +1188,7 @@ enables:
   author's purple_3 (in progress; chained after purple_2, handler
   `flipEvents` like puzzle_1: its switch (11,6) opens the medium blue
   door (15–17, rows 20–22) and makes the pink shadow ring (7–9, rows
-  29–31) solid, and back, no timer), then puzzle_3 (a flip maze, no hint copy).
+  29–31) solid, and back, no timer), then the bonus world's flip puzzles (done 2026-12-14).
   Yellow's theme: long levels (routes well over 128 columns, like yellow_1 and
   the boss), bullets.
 - Yellow boss frames run ~87% busy (the 8×8 own-art boulder costs ~3,800

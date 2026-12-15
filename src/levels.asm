@@ -84,8 +84,8 @@
 .include "level_purple_3.asm"
 .endproc
 
-.proc levelPuzzle1Data
-.include "level_puzzle_1.asm"
+.proc levelPuzzle3Data
+.include "level_puzzle_3.asm"
 .endproc
 
 .proc levelYellow3Data
@@ -96,16 +96,16 @@
 .include "level_puzzle_final.asm"
 .endproc
 
-.proc levelPuzzle2Data
-.include "level_puzzle_2.asm"
-.endproc
-
-.proc levelPuzzle2HeatData
-.include "level_puzzle_2_heat.asm"
-.endproc
-
 .proc levelYellow2Data
 .include "level_yellow_2.asm"
+.endproc
+
+.proc levelPuzzle1Data
+.include "level_puzzle_1.asm"
+.endproc
+
+.proc levelPuzzle2Data
+.include "level_puzzle_2.asm"
 .endproc
 
 .include "creditsLevels.asm"    ; creditsData0.. (creditsConvert.py)
@@ -134,12 +134,12 @@ levelsEnd:
     Level   levelGreen3Data,    LEVEL_GREEN_3
     Level   levelPurpleBossData, LEVEL_PURPLE_BOSS
     Level   levelPurple3Data,   LEVEL_PURPLE_3
-    Level   levelPuzzle1Data,   LEVEL_PUZZLE_1
+    Level   levelPuzzle3Data,   LEVEL_PUZZLE_3
     Level   levelYellow3Data,   LEVEL_YELLOW_3
     Level   levelPuzzleFinalData, LEVEL_PUZZLE_FINAL
-    Level   levelPuzzle2Data,   LEVEL_PUZZLE_2
-    Level   levelPuzzle2HeatData, LEVEL_PUZZLE_2_HEAT
     Level   levelYellow2Data,   LEVEL_YELLOW_2
+    Level   levelPuzzle1Data,   LEVEL_PUZZLE_1
+    Level   levelPuzzle2Data,   LEVEL_PUZZLE_2
     Level   creditsData0,       LEVEL_CREDITS   ; (the rest follow it)
 
 .assert levelsEnd - levelTitleData::levelData = LEVEL_COUNT * LEVEL_SIZE, error, "a level is missing a Level line or LEVEL_* entry"

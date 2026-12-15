@@ -42,12 +42,12 @@ LEVEL_PAGES         = LEVEL_SIZE / 256
     LEVEL_GREEN_3               ; 13
     LEVEL_PURPLE_BOSS           ; 14
     LEVEL_PURPLE_3              ; 15 (id 16: the credits have id 15)
-    LEVEL_PUZZLE_1              ; 16 (id 17)
+    LEVEL_PUZZLE_3              ; 16 (id 17: a flip puzzle)
     LEVEL_YELLOW_3              ; 17 (id 18)
     LEVEL_PUZZLE_FINAL          ; 18 (id 19)
-    LEVEL_PUZZLE_2              ; 19 (id 20)
-    LEVEL_PUZZLE_2_HEAT         ; 20 (id 20: the same maze, colored walls)
-    LEVEL_YELLOW_2              ; 21 (id 21)
+    LEVEL_YELLOW_2              ; 19 (id 20)
+    LEVEL_PUZZLE_1              ; 20 (id 21: a flip puzzle, the bonus world's first)
+    LEVEL_PUZZLE_2              ; 21 (id 22: a flip puzzle)
     LEVEL_CREDITS               ; 22 end credits: CREDITS_COUNT levels
     LEVEL_COUNT = LEVEL_CREDITS + CREDITS_COUNT
 .endenum
