@@ -961,8 +961,10 @@ over the gap between the pillar and the crumbling ledge, rising, lava
 below; he lands on the ledge); yellow_3.png `yellow_3 --frame 30`;
 green_3.png `green_3 --at 30,7 --frame 150`; green_boss.png `green_boss
 --frame 300`; purple_boss.png `purple_boss --frame 80`; blue_boss.gif
-`blue_boss --gif 380:586 --every 2 --input "445:jump 475:none"` (one
-throw, Nibble jumps it, ends before the next wind-up at 587 so it loops).
+`blue_boss --gif 570:750 --every 2 --input "445:jump 475:none 635:jump
+665:none"` (the second throw: Nibble has stood on the bricks since 400;
+wind-up 587, he jumps the boulder at 635; frame 752 is identical to 570,
+so the loop is seamless; the boss's hop at ~846 pushes him into the lava).
 Rerun them after changing those levels' art (the frames may need a new
 pick: random and timing change with the code).
 
