@@ -11,8 +11,8 @@ assembly and played entirely in **lo-res graphics**: the whole screen is
 | ![Nibble jumps onto a moving platform and rides it over the lava, while the cave scrolls by](images/screenshots/yellow_2_ride.gif) | ![Nibble jumps a boulder thrown by D. Fragment, the blue world's boss](images/screenshots/blue_boss.gif) |
 | Riding a platform over the lava, with smooth scrolling | Jumping a boulder thrown by D. Fragment |
 
-**[Play it in your browser](https://apple2ts.com/?theme=minimal&#https://github.com/pmwasson/LoResRescue/raw/refs/heads/main/disk/loresrescue.dsk)** ·
-**[Download the disk](https://github.com/pmwasson/LoResRescue/raw/refs/heads/main/disk/loresrescue.dsk)** (for a IIe, IIc or IIgs, or an emulator)
+**[Play it in your browser](https://apple2ts.com/?theme=minimal&#https://github.com/pmwasson/LoResRescue/raw/refs/tags/v1.0/disk/loresrescue.dsk)** ·
+**[Download the disk](https://github.com/pmwasson/LoResRescue/releases/latest/download/loresrescue.dsk)** (for a IIe, IIc or IIgs, or an emulator)
 
 ## The story
 
@@ -137,12 +137,13 @@ The controls pause while a scene plays.
 
 ## Download and play
 
-**[Play it in your browser](https://apple2ts.com/?theme=minimal&#https://github.com/pmwasson/LoResRescue/raw/refs/heads/main/disk/loresrescue.dsk)**
+**[Play it in your browser](https://apple2ts.com/?theme=minimal&#https://github.com/pmwasson/LoResRescue/raw/refs/tags/v1.0/disk/loresrescue.dsk)**
 with the Apple2TS emulator: no download needed.
 
-The ready-to-run disk image is in this repository:
-[`disk/loresrescue.dsk`](https://github.com/pmwasson/LoResRescue/raw/refs/heads/main/disk/loresrescue.dsk) (a direct download), a 140K ProDOS disk that
-boots straight into the game on a IIe, IIc or IIgs. On a IIgs the game
+Download the ready-to-run disk image,
+[`loresrescue.dsk`](https://github.com/pmwasson/LoResRescue/releases/latest/download/loresrescue.dsk)
+from the [latest release](https://github.com/pmwasson/LoResRescue/releases/latest):
+a 140K ProDOS disk that boots straight into the game on a IIe, IIc or IIgs. On a IIgs the game
 draws its second lo-res screen straight into the IIgs video memory, so it
 also works on the original (ROM 01) IIgs, which can't show that screen
 otherwise.

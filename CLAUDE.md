@@ -1288,6 +1288,13 @@ enables:
 
 ## Open items
 
+- **Released v1.0** (2026-12-16): `gh release create v1.0` on commit
+  71d0e5c with `disk/loresrescue.dsk` attached, after the author played
+  that disk on a real IIe and a ROM 01 IIgs. The README's download links
+  go to `releases/latest/download/loresrescue.dsk`; its browser (Apple2TS)
+  links, and the lasermego page's links, use the tag
+  (`raw/refs/tags/v1.0/...`): update those at each release. A fix is
+  1.0.1 and so on.
 - **Remaining game:** the yellow world is done (2026-12-12). Left: the
   author's purple_3 (in progress; chained after purple_2, handler
   `flipEvents` like puzzle_1: its switch (11,6) opens the medium blue
