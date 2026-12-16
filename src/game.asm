@@ -8,7 +8,7 @@
 
 ; Debug build: 1 = include the frame time check (checkFrameTime) and the
 ; Space next-level cheat, 0 for the release build
-DEBUG               = 1
+DEBUG               = 0
 
 .segment "CODE"
 .org    $2000
@@ -620,8 +620,8 @@ done:
 ; readInput
 ;
 ; Copy inputState to inputPrev, then read the new held state
-;   Jump        = button 0 (or open-apple)
-;   Left/right  = left/right arrow keys (keyDir, see readKeys), plus the
+;   Jump        = button 0 or 1 (open-apple or solid-apple / Option)
+;   Left/right  = left/right arrows or A/D (keyDir, see readKeys), plus the
 ;                 joystick X axis sampled during the last drawScreen if a
 ;                 joystick was found (detectJoystick)
 ; While the controls are locked (lockInput) the input is still read but
@@ -636,6 +636,7 @@ done:
     sta     inputState
 
     lda     BUTTON0
+    ora     BUTTON1             ; either button jumps
     bpl     keys
     lda     #INPUT_JUMP
     sta     inputState
@@ -691,7 +692,7 @@ done:
 ; readKeys
 ;
 ; Keyboard (called from readInput)
-;   Left/right arrows  set keyDir. The keyboard only reports the last key
+;   Left/right arrows (or A/D, either case) set keyDir. The keyboard only reports the last key
 ;                      pressed, so keyDir is kept while any key is still
 ;                      held (KBDSTRB bit 7) and cleared when all are up.
 ;   Return  respawn at the last start (level start or checkpoint), in case
@@ -739,14 +740,26 @@ done:
 
 newKey:
     bit     KBDSTRB             ; clear the strobe
+    cmp     #KEY_A | $20        ; a lowercase letter: make it uppercase
+    bcc     upper
+    cmp     #KEY_Z | $20 + 1
+    bcs     upper
+    and     #<~$20
+upper:
     cmp     #KEY_LEFT
+    beq     left
+    cmp     #KEY_A
     bne     notLeft
+left:
     lda     #INPUT_LEFT
     sta     keyDir
     rts
 notLeft:
     cmp     #KEY_RIGHT
+    beq     right
+    cmp     #KEY_D
     bne     notRight
+right:
     lda     #INPUT_RIGHT
     sta     keyDir
     rts

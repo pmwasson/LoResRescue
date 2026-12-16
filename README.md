@@ -44,9 +44,6 @@ If the names sound familiar, you've probably typed them into Applesoft BASIC.
 | **Breakpoint** | Purple | A giant skull whose jaw snaps shut on anyone in its mouth |
 | **Bad Disk** | Yellow | A boulder that chases you down a spiraling tunnel |
 
-> Lo-Res Rescue is a work in progress. Levels, features and controls may
-> change.
-
 ## Features
 
 - **Full-screen lo-res at 60 frames per second**, double buffered and synced
@@ -79,7 +76,7 @@ If the names sound familiar, you've probably typed them into Applesoft BASIC.
   jumps, landings, cracks, drips, shots, checkpoints, bubbling slime and
   more, plus short tunes, all played without slowing the game.
 - **Joystick or keyboard:** the joystick is detected automatically, and the
-  arrow keys always work.
+  arrow keys (or A and D) always work.
 
 ## Levels
 
@@ -109,8 +106,8 @@ the level or to the last checkpoint you touched. Lives are unlimited.
 
 | Action | Joystick | Keyboard |
 | --- | --- | --- |
-| Move | Left / right | ← / → arrow keys |
-| Jump (hold for higher) | Button 0 | Open-Apple key |
+| Move | Left / right | ← / → arrow keys, or A / D |
+| Jump (hold for higher) | Either button | Open-Apple or Solid-Apple (Option on a IIgs) |
 | Respawn (if you get stuck) | | Return |
 | Quit to ProDOS | | Esc |
 
@@ -123,8 +120,7 @@ with the Apple2TS emulator: no download needed.
 
 The ready-to-run disk image is in this repository:
 [`disk/loresrescue.dsk`](disk/loresrescue.dsk), a 140K ProDOS disk that boots straight into
-the game. It's the latest development build, so it may include debug
-features, such as Space to skip to the next level.
+the game.
 
 ### On an emulator
 
@@ -169,9 +165,13 @@ build.bat
 ```
 
 This converts the images in `images/` to `build/*.asm`, packs the levels
-(run-length encoded, so they all fit inside the program), assembles
+(LZ compressed, so they all fit inside the program), assembles
 `src/game.asm`, writes the disk image to `disk/loresrescue.dsk` and starts
 AppleWin.
+
+For a debug build, set `DEBUG = 1` near the top of `src/game.asm`: Space
+then skips to the next level (a boss level counts as beaten), and a white
+pixel flashes in the top left corner whenever a frame takes too long.
 
 ## Making levels
 
@@ -230,7 +230,7 @@ Breakpoint's jaw moves.
 | --- | --- |
 | `src/` | game source (`game.asm`), hardware defines, build script, linker config |
 | `images/` | level PNGs (`level_title.png` is the title page) and the title animation frames |
-| `scripts/` | image/level converter, level packer, frame differ, jump table generator |
+| `scripts/` | image/level converter, level packer, frame differ, jump table generator, and a frame timer that runs the game in a 6502 emulator (`frameTime.py`) |
 | `disk/` | the playable disk image and the blank ProDOS template |
 | `build/` | generated files (not in git) |
 

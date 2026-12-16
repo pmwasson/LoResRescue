@@ -126,7 +126,9 @@ planned, so the player must not follow the friend out.
   into the binary.)
 - **Input:** joystick X read with "paddle taps" inside `drawScreen`.
   `detectJoystick` (PREAD = 255 → none) decides whether paddle input is used.
-  Keyboard: arrows move (held while any key is down), Return = respawn,
+  Jump = button 0 or 1 (open-apple or solid-apple / Option; the
+  author's request, button 1 had no use). Keyboard: arrows or A/D (either
+  case) move (held while any key is down), Return = respawn,
   Esc = quit to ProDOS, Space = next level (debug build only), Ctrl-C =
   open the bonus world (debug build only, below). The author
   does NOT want joystick/keyboard mode keys.
