@@ -116,7 +116,7 @@ the level or to the last checkpoint you touched. Lives are unlimited.
 - **Apple IIe**, **Apple IIc** or **Apple IIgs** (64K or more; any IIgs
   ROM)
 - One 5.25" floppy drive, or any ProDOS-compatible storage
-- Joystick optional
+- Joystick recommended (the keyboard works too)
 - The Apple II and II+ are **not supported** due to the lack of a vertical
   blank (VBL) status flag
 
