@@ -965,6 +965,11 @@ green_3.png `green_3 --at 30,7 --frame 150`; green_boss.png `green_boss
 665:none"` (the second throw: Nibble has stood on the bricks since 400;
 wind-up 587, he jumps the boulder at 635; frame 752 is identical to 570,
 so the loop is seamless; the boss's hop at ~846 pushes him into the lava).
+yellow_2_ride.gif `yellow_2 --at 88,34 --input "0:left 34:left+jump
+52:left 72:none" --gif 0:440 --every 2` (Nibble runs off the ledge,
+jumps onto the upper platform (row 35, 79 -> 32) and rides it left; the
+lower one passes under him around 180-300, bullets fly above; ends before
+the wall at column 41 scrapes him off at ~470; not a seamless loop).
 Rerun them after changing those levels' art (the frames may need a new
 pick: random and timing change with the code).
 

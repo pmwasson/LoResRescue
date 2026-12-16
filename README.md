@@ -6,7 +6,10 @@ A fast, smooth-scrolling platformer for the Apple II, written in 6502
 assembly and played entirely in **lo-res graphics**: the whole screen is
 40×48 chunky pixels, and you are one of them.
 
-![Nibble jumps a boulder thrown by D. Fragment, the blue world's boss](images/screenshots/blue_boss.gif)
+| | |
+| --- | --- |
+| ![Nibble jumps onto a moving platform and rides it over the lava, while the cave scrolls by](images/screenshots/yellow_2_ride.gif) | ![Nibble jumps a boulder thrown by D. Fragment, the blue world's boss](images/screenshots/blue_boss.gif) |
+| Riding a platform over the lava, with smooth scrolling | Jumping a boulder thrown by D. Fragment |
 
 **[Play it in your browser](https://apple2ts.com/?theme=minimal&#https://github.com/pmwasson/LoResRescue/raw/refs/heads/main/disk/loresrescue.dsk)** ·
 **[Download the disk](https://github.com/pmwasson/LoResRescue/raw/refs/heads/main/disk/loresrescue.dsk)** (for a IIe, IIc or IIgs, or an emulator)
@@ -115,6 +118,7 @@ the level or to the last checkpoint you touched. Lives are unlimited.
 
 - **Apple IIe**, **Apple IIc** or **Apple IIgs** (64K or more; any IIgs
   ROM)
+- Color monitor or TV required
 - One 5.25" floppy drive, or any ProDOS-compatible storage
 - Joystick recommended (the keyboard works too)
 - The Apple II and II+ are **not supported** due to the lack of a vertical
