@@ -968,6 +968,34 @@ so the loop is seamless; the boss's hop at ~846 pushes him into the lava).
 Rerun them after changing those levels' art (the frames may need a new
 pick: random and timing change with the code).
 
+## Checking animation art (technique, no script kept)
+
+A one-time check (2026-12-16), after the D. Fragment GIF showed a pink
+chest pixel blinking: his arm-up frame had a pink pixel the standing
+frame didn't (fixed in the PNG). Redo it after editing frame art: read
+the PNGs with Pillow (palette indices) and compare frames pixel by pixel;
+everything outside the part that should move must match. What to compare:
+- **D. Fragment** (level_blue_boss.png): arm-up (columns 41–63) vs
+  standing (79–101), rows 8–31: only the eye (13–16 × 12–13) and the
+  throwing arm and rock (columns 1–7, rows 16–25, screen columns) differ.
+- **The Heap** (level_green_boss.png): normal (70–96) vs hurt (98–124),
+  rows 14–35: differences only inside the face rectangle (75–91 × 20–27).
+- **Breakpoint** (level_purple_boss.png, skull colors 8 and 13 only): the
+  2-up (+47) and 3-up (+87) frames' cranium = the closed frame's shifted
+  up 2 / 3 rows (rows 2–26); the lower jaw (rows 35–39) and lower teeth
+  identical in all frames. The eye sprite (60,42, 17×6) drawn at
+  (12, 14 − rise) must land only on black socket pixels at each rise.
+- **Bad Disk** (yellow_boss_sprite.png, 8 frames of 8×8): frame k+2 =
+  frame k rotated 90° clockwise (`new[y][x] = old[7−x][y]`), so 0/90/180/
+  270 and the 45° set each match; frame 0's non-black pixels exactly
+  equal his copies in level_yellow_3.png (2,2) and credits.png (224,23).
+- **Title hole frames:** each frame changes nothing outside its
+  `build.bat` rectangle (the game copies only that).
+Then confirm in the game: run `screenshot.py`'s `run()` over the frames
+and list the pixels that change between consecutive frames (the boulder
+passing in front of the boss also blinks his pink spots: that's
+expected).
+
 ## Level design hints (player reach)
 
 `scripts/mazeHeat.py level.png out.png [--equal] [--big]` (not part of the build):
