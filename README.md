@@ -6,6 +6,8 @@ A fast, smooth-scrolling platformer for the Apple II, written in 6502
 assembly and played entirely in **lo-res graphics**: the whole screen is
 40×48 chunky pixels, and you are one of them.
 
+![Nibble jumps a boulder thrown by D. Fragment, the blue world's boss](images/screenshots/blue_boss.gif)
+
 ## The story
 
 Meet **Nibble**, a single white pixel: half a byte of screen memory, hence
@@ -43,6 +45,19 @@ If the names sound familiar, you've probably typed them into Applesoft BASIC.
 | **D. Fragment** | Blue | A one-eyed giant who hops and throws boulders, standing on pillars you'll have to blow up |
 | **Breakpoint** | Purple | A giant skull whose jaw snaps shut on anyone in its mouth |
 | **Bad Disk** | Yellow | A boulder that chases you down a spiraling tunnel |
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![The title page](images/screenshots/title.png) | ![The earth opens and Nibble's friends fall in](images/screenshots/title_scene.gif) |
+| The title page: Nibble is the white pixel | The earth opens under his friends |
+| ![The warp zone](images/screenshots/warp.png) | ![Nibble jumps over the lava in the blue world](images/screenshots/blue_3.png) |
+| The warp zone: one hole per world | The blue world: from a pillar to a crumbling ledge, over the lava |
+| ![Poison geysers in the green world](images/screenshots/green_3.png) | ![Bad Disk on his ledge in the yellow world](images/screenshots/yellow_3.png) |
+| Poison geysers in the green world | The yellow world: Bad Disk is watching |
+| ![The Heap](images/screenshots/green_boss.png) | ![Breakpoint](images/screenshots/purple_boss.png) |
+| The Heap rises out of the ooze | Breakpoint's eyes light up |
 
 ## Features
 
@@ -235,8 +250,8 @@ Breakpoint's jaw moves.
 | Path | Contents |
 | --- | --- |
 | `src/` | game source (`game.asm`), hardware defines, build script, linker config |
-| `images/` | level PNGs (`level_title.png` is the title page) and the title animation frames |
-| `scripts/` | image/level converter, level packer, frame differ, jump table generator, and a frame timer that runs the game in a 6502 emulator (`frameTime.py`) |
+| `images/` | level PNGs (`level_title.png` is the title page), the title animation frames and the README's screenshots (`images/screenshots/`) |
+| `scripts/` | image/level converter, level packer, frame differ, jump table generator, a frame timer that runs the game in a 6502 emulator (`frameTime.py`), and a screenshot maker using the same emulator (`screenshot.py`) |
 | `disk/` | the playable disk image and the blank ProDOS template |
 | `build/` | generated files (not in git) |
 

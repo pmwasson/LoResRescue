@@ -941,6 +941,31 @@ known numbers: drawScreen ~9,500 cycles, the yellow boss 81% average,
 blue boss's frames (`blueStand` / `copyArea`, up to ~118%, 18 frames in
 20 s); both were there before the speed-ups; not fixed. Every other level fits with ≥ 590 cycles to spare.
 
+## Screenshots (scripts/screenshot.py)
+
+`python3 scripts\screenshot.py LEVEL OUT.png [--frame N] [--at X,Y]
+[--input ...] [--gif FIRST:LAST --every N --hold MS] [--sheet
+COLUMNS]` (not part
+of the build) runs the game like frameTime.py (same LEVEL, `--at`,
+`--input`) and saves the page shown after frame N, 14×8 per lo-res pixel
+(560×384), in imageConvert.py's palette; `--gif` saves frames as an
+animated GIF (rounding carried so it keeps 60 fps time), `--sheet` a
+numbered contact sheet of frames 0..N to find a moment. The README's
+shots (`images/screenshots/`, 2026-12-16; none of the ending, credits or
+bonus world) were made with:
+title.png `title --frame 30`; title_scene.gif `title --at 73,30 --gif
+60:342 --every 2 --hold 1000` (hopping, the earth opens, the friends fall;
+ends before the camera pans back at 343); warp.png `warp --frame 15`;
+blue_3.png `blue_3 --input "40:left 60:left+jump" --frame 68` (Nibble
+over the gap between the pillar and the crumbling ledge, rising, lava
+below; he lands on the ledge); yellow_3.png `yellow_3 --frame 30`;
+green_3.png `green_3 --at 30,7 --frame 150`; green_boss.png `green_boss
+--frame 300`; purple_boss.png `purple_boss --frame 80`; blue_boss.gif
+`blue_boss --gif 380:586 --every 2 --input "445:jump 475:none"` (one
+throw, Nibble jumps it, ends before the next wind-up at 587 so it loops).
+Rerun them after changing those levels' art (the frames may need a new
+pick: random and timing change with the code).
+
 ## Level design hints (player reach)
 
 `scripts/mazeHeat.py level.png out.png [--equal] [--big]` (not part of the build):
