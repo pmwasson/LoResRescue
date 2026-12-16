@@ -55,6 +55,9 @@ python3 ..\scripts\packLevels.py levels.bin >  ..\build\levelsPacked.asm  || exi
 ca65 -I ..\src -I ..\build -t apple2 ..\src\game.asm -l game.dis -o ..\build\game.o || exit
 cl65 -g -I ..\src --asm-include-dir ..\build -t apple2 -u __EXEHDR__ ..\src\game.asm apple2.lib  -o loresrescue.apple2 -C ..\src\start2000.cfg -Ln loresrescue.lbl || exit
 
+:: Lo-Res Rescue for the IIgs (draws page 2 into bank $E0: works on ROM 01)
+cl65 -g -I ..\src --asm-include-dir ..\build -t apple2 -u __EXEHDR__ --asm-define IIGS=1 ..\src\game.asm apple2.lib  -o loresrescuegs.apple2 -C ..\src\start2000.cfg -Ln loresrescuegs.lbl || exit
+
 ::---------------------------------------------------------------------------
 :: Build disk
 ::---------------------------------------------------------------------------
@@ -70,6 +73,13 @@ ac-windows -p   loresrescue.dsk basic.system sys < ..\disk\BASIC.SYSTEM  || exit
 
 :: Copy results out of the build directory
 copy loresrescue.dsk ..\disk || exit
+
+:: The IIgs disk: the same, volume /LORES.RESCUE.GS
+copy ..\disk\template_prodos.dsk loresrescuegs.dsk  || exit
+ac-windows -n   loresrescuegs.dsk LORES.RESCUE.GS                        || exit
+ac-windows -as  loresrescuegs.dsk rescue.system sys < loresrescuegs.apple2 || exit
+ac-windows -p   loresrescuegs.dsk basic.system sys < ..\disk\BASIC.SYSTEM  || exit
+copy loresrescuegs.dsk ..\disk || exit
 
 ::---------------------------------------------------------------------------
 :: Test on emulator

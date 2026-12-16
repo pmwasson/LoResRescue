@@ -39,6 +39,7 @@ maskPtr0 		:=  $fa
 maskPtr1 		:=  $fb
 screenPtr0      :=  $1b
 screenPtr1      :=  $1c
+screenBank      :=  $1d     ; IIgs build: bank of [screenPtr0],y ($E0)
 mapPtr0         :=  $ce
 mapPtr1         :=  $cf
 stringPtr0      :=  $fe

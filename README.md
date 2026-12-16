@@ -96,7 +96,8 @@ the level or to the last checkpoint you touched. Lives are unlimited.
 
 ## System requirements
 
-- **Apple IIe**, **Apple IIc** or **Apple IIgs** (64K or more)
+- **Apple IIe**, **Apple IIc** or **Apple IIgs** (64K or more): use
+  `loresrescue.dsk` on a IIe or IIc, `loresrescuegs.dsk` on a IIgs
 - One 5.25" floppy drive, or any ProDOS-compatible storage
 - Joystick optional
 - The Apple II and II+ are **not supported**: they have no way for the
@@ -116,11 +117,22 @@ Moving, jumping and Return are ignored while a scene is playing.
 ## Download and play
 
 **[Play it in your browser](https://apple2ts.com/?theme=minimal&#https://github.com/pmwasson/LoResRescue/raw/refs/heads/main/disk/loresrescue.dsk)**
-with the Apple2TS emulator: no download needed.
+with the Apple2TS emulator: no download needed. It plays the IIe version
+(`loresrescue.dsk`); for the IIgs version, use the IIgs disk below.
 
-The ready-to-run disk image is in this repository:
-[`disk/loresrescue.dsk`](disk/loresrescue.dsk), a 140K ProDOS disk that boots straight into
-the game.
+The ready-to-run disk images are in this repository, 140K ProDOS disks
+that boot straight into the game:
+
+| Disk | For |
+| --- | --- |
+| [`disk/loresrescue.dsk`](disk/loresrescue.dsk) | Apple IIe and IIc |
+| [`disk/loresrescuegs.dsk`](disk/loresrescuegs.dsk) | Apple IIgs (any ROM) |
+
+The game is the same on both disks. The IIgs version only works around
+a quirk of the original (ROM 01) IIgs, which can't show the second lo-res
+screen the game draws on, by drawing that screen straight into the IIgs
+video memory. It won't start on a IIe or IIc: it says so and goes back to
+ProDOS.
 
 ### On an emulator
 
@@ -131,13 +143,16 @@ example:
   Apple //e (enhanced), insert `loresrescue.dsk` in drive 1 and reboot. The build
   script launches it this way:
   `Applewin -d1 loresrescue.dsk`
+- **[Crossrunner](https://www.crossrunner.gs/)** (Windows, Apple IIgs):
+  boot `loresrescuegs.dsk`.
 - **Others:** [MAME](https://www.mamedev.org/),
   [Virtual ][](https://www.virtualii.com/) (macOS) and online emulators
   such as [Apple2js](https://www.scullinsteel.com/apple2/).
 
 ### On real hardware
 
-Get `loresrescue.dsk` onto your Apple II any of these ways, then boot it:
+Get the disk for your machine onto your Apple II any of these ways, then
+boot it:
 
 - **Floppy disk:** write the image to a real 5.25" disk with
   [ADTPro](https://adtpro.com/) over a serial or audio cable.
@@ -166,8 +181,9 @@ build.bat
 
 This converts the images in `images/` to `build/*.asm`, packs the levels
 (LZ compressed, so they all fit inside the program), assembles
-`src/game.asm`, writes the disk image to `disk/loresrescue.dsk` and starts
-AppleWin.
+`src/game.asm` twice (the second time with `--asm-define IIGS=1`, the IIgs
+version), writes the disk images `disk/loresrescue.dsk` and
+`disk/loresrescuegs.dsk` and starts AppleWin.
 
 For a debug build, set `DEBUG = 1` near the top of `src/game.asm`: Space
 then skips to the next level (a boss level counts as beaten), and a white

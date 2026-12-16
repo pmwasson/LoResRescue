@@ -10,6 +10,47 @@
 ; Space next-level cheat, 0 for the release build
 DEBUG               = 0
 
+; IIgs build: 1 = the Apple IIgs disk (build.bat assembles both, passing
+; --asm-define IIGS=1). It draws lo-res page 2 straight into the IIgs
+; video memory (bank $E0) with 65816 long addressing (in emulation mode:
+; no 16-bit registers), so it works on a ROM 01 IIgs, which can't shadow
+; text page 2. The default, 0, is the IIe / IIc disk
+.ifndef IIGS
+IIGS                = 0
+.endif
+.if IIGS
+.setcpu "65816"
+.endif
+
+; Screen bytes through screenPtr (plotWhite, plotColor, the sprites): in
+; the IIgs build a long pointer, screenPtr0/1 + screenBank = $E0 (page 1
+; writes in bank 0 are shadowed there too, so reads always see the screen)
+.macro  LdaScreen
+.if ::IIGS
+    lda     [screenPtr0],y
+.else
+    lda     (screenPtr0),y
+.endif
+.endmacro
+
+.macro  StaScreen
+.if ::IIGS
+    sta     [screenPtr0],y
+.else
+    sta     (screenPtr0),y
+.endif
+.endmacro
+
+; drawScreen2's stores to page 2: in bank $E0 in the IIgs build (a long
+; indexed store is 5 cycles, like an absolute one)
+.macro  StaPage2 addr
+.if ::IIGS
+    sta     f:$E00000+addr,x
+.else
+    sta     addr,x
+.endif
+.endmacro
+
 .segment "CODE"
 .org    $2000
 
@@ -318,12 +359,21 @@ done:
     sta     machineType
 
     lda     CYAREG
+    sta     savedSpeed          ; bit 7: its speed (quit puts it back)
     and     #%01111111          ; bit 7 = 0 for 1MHz
     sta     CYAREG
 
     lda     SHADOW
     and     #%11011111          ; bit 5 = 0 to shadow text page 2
     sta     SHADOW
+    lda     CLOCKCTL            ; black border (quit puts it back)
+    sta     savedClockCtl
+    and     #$F0
+    sta     CLOCKCTL
+.if ::IIGS
+    lda     #$E0                ; screen pointers point into bank $E0
+    sta     screenBank
+.endif
     rts
 
 notGS:
@@ -971,53 +1021,53 @@ done:
 
 loop:
     lda     background+$000,y
-    sta     $0800,x
+    StaPage2 $0800
     lda     background+$080,y
-    sta     $0880,x
+    StaPage2 $0880
     lda     background+$100,y
-    sta     $0900,x
+    StaPage2 $0900
     lda     background+$180,y
-    sta     $0980,x
+    StaPage2 $0980
     lda     background+$200,y
-    sta     $0A00,x
+    StaPage2 $0A00
     lda     background+$280,y
-    sta     $0A80,x
+    StaPage2 $0A80
     lda     background+$300,y
-    sta     $0B00,x
+    StaPage2 $0B00
     lda     background+$380,y
-    sta     $0B80,x
+    StaPage2 $0B80
     lda     background+$400,y
-    sta     $0828,x
+    StaPage2 $0828
     lda     background+$480,y
-    sta     $08A8,x
+    StaPage2 $08A8
     lda     background+$500,y
-    sta     $0928,x
+    StaPage2 $0928
     lda     background+$580,y
-    sta     $09A8,x
+    StaPage2 $09A8
     lda     background+$600,y
-    sta     $0A28,x
+    StaPage2 $0A28
     lda     background+$680,y
-    sta     $0AA8,x
+    StaPage2 $0AA8
     lda     background+$700,y
-    sta     $0B28,x
+    StaPage2 $0B28
     lda     background+$780,y
-    sta     $0BA8,x
+    StaPage2 $0BA8
     lda     background+$800,y
-    sta     $0850,x
+    StaPage2 $0850
     lda     background+$880,y
-    sta     $08D0,x
+    StaPage2 $08D0
     lda     background+$900,y
-    sta     $0950,x
+    StaPage2 $0950
     lda     background+$980,y
-    sta     $09D0,x
+    StaPage2 $09D0
     lda     background+$A00,y
-    sta     $0A50,x
+    StaPage2 $0A50
     lda     background+$A80,y
-    sta     $0AD0,x
+    StaPage2 $0AD0
     lda     background+$B00,y
-    sta     $0B50,x
+    StaPage2 $0B50
     lda     background+$B80,y
-    sta     $0BD0,x
+    StaPage2 $0BD0
 
     iny
     tya
@@ -1182,16 +1232,16 @@ draw:
 
     ; Even Y = top pixel of the cell = low nibble
     ; (white is all 1 bits, so ORA alone sets it and keeps the other pixel)
-    lda     (screenPtr0),y
+    LdaScreen
     ora     #COLOR_PLAYER
-    sta     (screenPtr0),y
+    StaScreen
     rts
 
 odd:
     ; Odd Y = bottom pixel of the cell = high nibble
-    lda     (screenPtr0),y
+    LdaScreen
     ora     #COLOR_PLAYER << 4
-    sta     (screenPtr0),y
+    StaScreen
 done:
     rts
 
@@ -1230,10 +1280,10 @@ done:
     and     #1
     bne     odd
 
-    lda     (screenPtr0),y      ; even row: top pixel = low nibble
+    LdaScreen              ; even row: top pixel = low nibble
     and     #$F0
     ora     plotColorValue
-    sta     (screenPtr0),y
+    StaScreen
     rts
 
 odd:
@@ -1243,10 +1293,10 @@ odd:
     asl
     asl
     sta     tempZP
-    lda     (screenPtr0),y
+    LdaScreen
     and     #$0F
     ora     tempZP
-    sta     (screenPtr0),y
+    StaScreen
 done:
     rts
 
@@ -4129,20 +4179,20 @@ loop:
     cmp     spriteBgTop
     beq     bottom
     sta     spriteNibble
-    lda     (screenPtr0),y
+    LdaScreen
     and     #$F0
     ora     spriteNibble
-    sta     (screenPtr0),y
+    StaScreen
 bottom:
     lda     spriteByte          ; bottom pixel
     and     #$F0
     cmp     spriteBgBottom
     beq     next
     sta     spriteNibble
-    lda     (screenPtr0),y
+    LdaScreen
     and     #$0F
     ora     spriteNibble
-    sta     (screenPtr0),y
+    StaScreen
 next:
     dey
     bpl     loop
@@ -4163,10 +4213,10 @@ loop:
     asl
     asl
     sta     spriteNibble
-    lda     (screenPtr0),y
+    LdaScreen
     and     #$0F
     ora     spriteNibble
-    sta     (screenPtr0),y
+    StaScreen
 next:
     dey
     bpl     loop
@@ -4187,10 +4237,10 @@ loop:
     lsr
     lsr
     sta     spriteNibble
-    lda     (screenPtr0),y
+    LdaScreen
     and     #$F0
     ora     spriteNibble
-    sta     (screenPtr0),y
+    StaScreen
 next:
     dey
     bpl     loop
@@ -8901,13 +8951,28 @@ next:
 ;
 ; Needs an Apple IIe or newer for vsync (ProDOS MACHID bit 7 = 0 on a II
 ; or II+). Otherwise: a message, then quit on a key press (doesn't return)
+; The IIgs build also needs a IIgs (its 65816 code would crash a IIe/IIc)
 ;-----------------------------------------------------------------------------
 
 .proc   checkMachine
 
     lda     MACHID
     bpl     tooOld              ; II or II+
+.if ::IIGS
+    sec                         ; the ID routine clears carry on a IIgs
+    jsr     IDROUTINE
+    bcs     notGS
+.endif
     rts
+
+.if ::IIGS
+notGS:
+    jsr     textScreen
+    jsr     inlinePrint
+    .byte   "THIS DISK OF LO-RES RESCUE IS FOR THE",13
+    .byte   "APPLE IIGS. USE THE OTHER DISK.",13,13,0
+    jmp     pressKeyToExit
+.endif
 
 tooOld:
     jsr     textScreen
@@ -8960,6 +9025,24 @@ tooOld:
 
     sta         LOWSCR          ; page 1
     sta         TXTSET          ; text mode
+    lda         machineType     ; IIgs: put back what initMachine changed
+    cmp         #MACHINE_IIGS   ;   (not set yet if checkMachine refused)
+    bne         notGS
+    lda         savedSpeed      ; the speed it had (bit 7: fast)
+    and         #%10000000
+    sta         savedSpeed
+    lda         CYAREG
+    and         #%01111111
+    ora         savedSpeed
+    sta         CYAREG
+    lda         savedClockCtl   ; the border color it had
+    and         #$0F
+    sta         savedClockCtl
+    lda         CLOCKCTL
+    and         #$F0
+    ora         savedClockCtl
+    sta         CLOCKCTL
+notGS:
 
     jsr         MLI
     .byte       CMD_QUIT
@@ -8981,6 +9064,8 @@ quit_params:
 
 machineType:    .byte   MACHINE_IIE     ; set by initMachine
 screenPage:     .byte   $00     ; Either $00 or $04 to add to line page
+savedSpeed:     .byte   0       ; IIgs: CYAREG at startup (bit 7 = fast)
+savedClockCtl:  .byte   0       ; IIgs: CLOCKCTL at startup (border color)
 scrollOffset:   .byte   0       ; buffer column at left edge, 0..127
 cameraMode:     .byte   CAMERA_FOLLOW   ; CAMERA_* (updateScrollOffset)
 cameraTarget:   .byte   0       ; left column to slide to
