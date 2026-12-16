@@ -24,29 +24,45 @@ planned, so the player must not follow the friend out.
 
 ## Building
 
-- `src\build.bat` (run from `src`) converts the images, assembles twice,
-  builds `disk\loresrescue.dsk` and `disk\loresrescuegs.dsk` (the IIgs build,
-  below) and launches AppleWin with the first.
-- **IIgs build** (2026-12-16, the author's request): `--asm-define IIGS=1`
-  (game.asm defaults it to 0; `.setcpu "65816"` when set). A ROM 01 IIgs
-  can't shadow text page 2 (only ROM 03 has `SHADOW` bit 5), so lo-res
+- `src\build.bat` (run from `src`) converts the images, assembles, builds
+  `disk\loresrescue.dsk` and launches AppleWin.
+- **IIgs** (2026-12-16, the author's request; one binary for every machine,
+  after a separate IIgs build and disk were tried the same day): a ROM 01
+  IIgs can't shadow text page 2 (only ROM 03 has `SHADOW` bit 5), so lo-res
   page 2 showed garbage; the Control Panel's Alternate Display Mode copies
   it on each VBL interrupt, too slow for the game (half speed, long sounds).
-  The IIgs build writes page 2 straight into bank `$E0`: `drawScreen2`'s
-  stores are `StaPage2` (`sta f:$E00800,x`, 5 cycles like `abs,x`), and the
-  screen read-modify-writes in `plotWhite`, `plotColor` and the sprite rows
-  are `LdaScreen` / `StaScreen` (`[screenPtr0],y` with `screenBank` = `$1D` =
-  `$E0`, set in `initMachine`; page 1 is read there too: bank 0 page 1 is
-  shadowed). Emulation mode only (no 16-bit registers). `copyLevel`,
-  `copyRect`, `copyArea` and `shiftAreaDown` use `screenPtr` for level
-  memory: keep them `(screenPtr0),y`. Any new code that draws on the screen
-  must use the macros. `checkMachine` in the IIgs build refuses a non-IIgs
-  ("THIS DISK OF LO-RES RESCUE IS FOR THE APPLE IIGS. USE THE OTHER DISK.").
-  Disk volume `/LORES.RESCUE.GS` (`ac -n`). The regular build is byte
-  identical to before. Checked in Crossrunner ROM 01 (title page shown;
-  `Crossrunner.exe -ROM01 disk\loresrescuegs.dsk`, installed in
-  `%USERPROFILE%\OneDrive\Documents\Emulators\Crossrunner`, ROM 01 only;
-  its window grabs can always land on the same page).
+  On any IIgs, `initMachine` patches the game to write page 2 straight into
+  bank `$E0` (65816 long addressing, emulation mode only):
+  - every screen read/write through `screenPtr` (`plotWhite`, `plotColor`,
+    the sprite rows) is the `LdaScreen` / `StaScreen` macro, assembled as
+    `(screenPtr0),y`; each records its address (`ScreenSite`: global
+    `screenSiteN` labels and the `screenSiteCount` counter, set with `::`
+    from inside the procs) and `screenSites` (built after the last one; a
+    warning if the count isn't 16) lists them; the patch ORs `$06` into each
+    opcode (`$B1` → `$B7`, `$91` → `$97`: `[screenPtr0],y`) with
+    `screenBank` (`$1D`) = `$E0` (page 1 is read there too: bank 0 page 1 is
+    shadowed). Any new code that draws on the screen through `screenPtr`
+    must use the macros. `copyLevel`, `copyRect`, `copyArea` and
+    `shiftAreaDown` use `screenPtr` for level memory: keep them plain.
+  - `drawScreen2` and `drawScreen2GS` are the same macro
+    (`DrawScreen2Body`); the GS copy's 24 stores are long (`sta
+    f:$E00000+addr,x`, 5 cycles like `sta abs,x`; `.pushcpu` / `.setcpu
+    "65816"` around that one line only, the rest of the file stays 6502). The patch puts `jmp drawScreen2GS` over drawScreen2's start.
+  A segment for the site table was tried: with `.org` in `CODE`, switching
+  segments put the wrong addresses on the labels after it. The IIe/IIc
+  code is the same as before (checked: same opcodes, only moved
+  addresses); the IIgs path costs ~250 bytes and 1 cycle per screen
+  access. Checked in Crossrunner ROM 01 (`Crossrunner.exe -ROM01
+  disk\loresrescue.dsk`, installed in
+  `%USERPROFILE%\OneDrive\Documents\Emulators\Crossrunner`; `-ROM03` is
+  built in; its window grabs can always land on the same page). Played by
+  the author in Crossrunner (the separate builds): ROM 01 and ROM 03 both
+  work; both feel choppy there, but a debug build shows no dropped frames
+  and sound and movement keep time: Crossrunner's frame pacing on that PC,
+  not the game.
+  On the author's real ROM 01 IIgs (2026-12-16): the regular build showed
+  the page 2 garbage, the separate IIgs build played smoothly (no
+  choppiness). The single version still needs a run on real hardware.
 - To just check that it assembles, from `build\`:
   `cmd /c "cl65 -I ..\src --asm-include-dir ..\build -t apple2 -u __EXEHDR__ ..\src\game.asm apple2.lib -o loresrescue.apple2 -C ..\src\start2000.cfg"`
   It includes `build\levelsPacked.asm`, so after a level change first
@@ -136,9 +152,9 @@ planned, so the player must not follow the friend out.
 - **Jump:** 8.8 fixed-point table (35 ticks) from `scripts/genjump.py`.
   `playerInit` starts standing if solid below, else falling (no coyote time),
   so levels can start in mid-air.
-- **Vsync:** IIe, IIc and IIgs (detected in `initMachine`; a ROM 01 IIgs
-  needs the IIgs build for page 2, see Building).
-  On a IIgs (both builds) `initMachine` saves `CYAREG` (`savedSpeed`) before
+- **Vsync:** IIe, IIc and IIgs (detected in `initMachine`, which also
+  patches page 2 drawing on a IIgs, see Building).
+  On a IIgs `initMachine` saves `CYAREG` (`savedSpeed`) before
   slowing to 1MHz, and `quit` puts the speed bit back.
   It also makes the border black (`CLOCKCTL` low nibble, `savedClockCtl`;
   author's request), and `quit` puts the startup color back. The II+ is

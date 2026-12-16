@@ -10,42 +10,44 @@
 ; Space next-level cheat, 0 for the release build
 DEBUG               = 0
 
-; IIgs build: 1 = the Apple IIgs disk (build.bat assembles both, passing
-; --asm-define IIGS=1). It draws lo-res page 2 straight into the IIgs
-; video memory (bank $E0) with 65816 long addressing (in emulation mode:
-; no 16-bit registers), so it works on a ROM 01 IIgs, which can't shadow
-; text page 2. The default, 0, is the IIe / IIc disk
-.ifndef IIGS
-IIGS                = 0
-.endif
-.if IIGS
-.setcpu "65816"
-.endif
+; Apple IIgs: a ROM 01 IIgs can't shadow text page 2, so lo-res page 2
+; would show garbage. On any IIgs, initMachine patches the screen code to
+; write page 2 straight into the IIgs video memory (bank $E0) with 65816
+; long addressing (emulation mode: no 16-bit registers):
+;   - every screen read/write through screenPtr (plotWhite, plotColor, the
+;     sprite rows) is LdaScreen / StaScreen: (screenPtr0),y, which each
+;     macro records in screenSites; the patch makes it [screenPtr0],y
+;     (opcode | $06: $B1 -> $B7, $91 -> $97), with screenBank = $E0 (page
+;     1 writes in bank 0 are shadowed there, so reads always see the
+;     screen). Code that draws on the screen through screenPtr must use them
+;   - drawScreen2 starts with a jmp to drawScreen2GS (the same code, its
+;     stores long: 5 cycles, like sta abs,x)
+; The IIe and IIc run the code as assembled
+screenSiteCount .set 0
 
-; Screen bytes through screenPtr (plotWhite, plotColor, the sprites): in
-; the IIgs build a long pointer, screenPtr0/1 + screenBank = $E0 (page 1
-; writes in bank 0 are shadowed there too, so reads always see the screen)
+.macro  ScreenSite
+    ::.ident(.sprintf("screenSite%d", ::screenSiteCount)) .set *
+    ::screenSiteCount .set ::screenSiteCount + 1
+.endmacro
+
 .macro  LdaScreen
-.if ::IIGS
-    lda     [screenPtr0],y
-.else
+    ScreenSite
     lda     (screenPtr0),y
-.endif
 .endmacro
 
 .macro  StaScreen
-.if ::IIGS
-    sta     [screenPtr0],y
-.else
+    ScreenSite
     sta     (screenPtr0),y
-.endif
 .endmacro
 
-; drawScreen2's stores to page 2: in bank $E0 in the IIgs build (a long
-; indexed store is 5 cycles, like an absolute one)
-.macro  StaPage2 addr
-.if ::IIGS
+; drawScreen2 / drawScreen2GS stores to page 2: sta addr,x or, long,
+; sta $E0:addr,x (65816 only here: the rest of the file stays 6502)
+.macro  StaPage2 addr, long
+.if long
+    .pushcpu
+    .setcpu "65816"
     sta     f:$E00000+addr,x
+    .popcpu
 .else
     sta     addr,x
 .endif
@@ -363,17 +365,33 @@ done:
     and     #%01111111          ; bit 7 = 0 for 1MHz
     sta     CYAREG
 
-    lda     SHADOW
-    and     #%11011111          ; bit 5 = 0 to shadow text page 2
-    sta     SHADOW
     lda     CLOCKCTL            ; black border (quit puts it back)
     sta     savedClockCtl
     and     #$F0
     sta     CLOCKCTL
-.if ::IIGS
-    lda     #$E0                ; screen pointers point into bank $E0
-    sta     screenBank
-.endif
+
+    lda     #$E0                ; page 2 in the IIgs video memory (see the
+    sta     screenBank          ;   top of this file): long screen pointers
+    ldx     #0
+patch:
+    lda     screenSites,x       ; (screenPtr0),y -> [screenPtr0],y
+    sta     screenPtr0
+    lda     screenSites+1,x
+    sta     screenPtr1
+    ldy     #0
+    lda     (screenPtr0),y
+    ora     #$06                ; $B1 -> $B7, $91 -> $97
+    sta     (screenPtr0),y
+    inx
+    inx
+    cpx     #screenSitesEnd - screenSites
+    bne     patch
+    lda     #$4C                ; drawScreen2: jmp drawScreen2GS
+    sta     drawScreen2
+    lda     #<drawScreen2GS
+    sta     drawScreen2+1
+    lda     #>drawScreen2GS
+    sta     drawScreen2+2
     rts
 
 notGS:
@@ -1008,7 +1026,7 @@ done:
 ; Same as drawScreen1, but for page 2 (double buffering)
 ;-----------------------------------------------------------------------------
 
-.proc   drawScreen2
+.macro  DrawScreen2Body long
 
     ; Pass in offset in Y, range 0 .. 127
     ldx     #0
@@ -1021,53 +1039,53 @@ done:
 
 loop:
     lda     background+$000,y
-    StaPage2 $0800
+    StaPage2 $0800, long
     lda     background+$080,y
-    StaPage2 $0880
+    StaPage2 $0880, long
     lda     background+$100,y
-    StaPage2 $0900
+    StaPage2 $0900, long
     lda     background+$180,y
-    StaPage2 $0980
+    StaPage2 $0980, long
     lda     background+$200,y
-    StaPage2 $0A00
+    StaPage2 $0A00, long
     lda     background+$280,y
-    StaPage2 $0A80
+    StaPage2 $0A80, long
     lda     background+$300,y
-    StaPage2 $0B00
+    StaPage2 $0B00, long
     lda     background+$380,y
-    StaPage2 $0B80
+    StaPage2 $0B80, long
     lda     background+$400,y
-    StaPage2 $0828
+    StaPage2 $0828, long
     lda     background+$480,y
-    StaPage2 $08A8
+    StaPage2 $08A8, long
     lda     background+$500,y
-    StaPage2 $0928
+    StaPage2 $0928, long
     lda     background+$580,y
-    StaPage2 $09A8
+    StaPage2 $09A8, long
     lda     background+$600,y
-    StaPage2 $0A28
+    StaPage2 $0A28, long
     lda     background+$680,y
-    StaPage2 $0AA8
+    StaPage2 $0AA8, long
     lda     background+$700,y
-    StaPage2 $0B28
+    StaPage2 $0B28, long
     lda     background+$780,y
-    StaPage2 $0BA8
+    StaPage2 $0BA8, long
     lda     background+$800,y
-    StaPage2 $0850
+    StaPage2 $0850, long
     lda     background+$880,y
-    StaPage2 $08D0
+    StaPage2 $08D0, long
     lda     background+$900,y
-    StaPage2 $0950
+    StaPage2 $0950, long
     lda     background+$980,y
-    StaPage2 $09D0
+    StaPage2 $09D0, long
     lda     background+$A00,y
-    StaPage2 $0A50
+    StaPage2 $0A50, long
     lda     background+$A80,y
-    StaPage2 $0AD0
+    StaPage2 $0AD0, long
     lda     background+$B00,y
-    StaPage2 $0B50
+    StaPage2 $0B50, long
     lda     background+$B80,y
-    StaPage2 $0BD0
+    StaPage2 $0BD0, long
 
     iny
     tya
@@ -1086,6 +1104,15 @@ tap:
 
 done:
     rts
+.endmacro
+
+.proc   drawScreen2
+    DrawScreen2Body 0
+.endproc
+
+; The IIgs copy (initMachine puts a jmp to it at drawScreen2)
+.proc   drawScreen2GS
+    DrawScreen2Body 1
 .endproc
 
 
@@ -8951,28 +8978,14 @@ next:
 ;
 ; Needs an Apple IIe or newer for vsync (ProDOS MACHID bit 7 = 0 on a II
 ; or II+). Otherwise: a message, then quit on a key press (doesn't return)
-; The IIgs build also needs a IIgs (its 65816 code would crash a IIe/IIc)
 ;-----------------------------------------------------------------------------
 
 .proc   checkMachine
 
     lda     MACHID
     bpl     tooOld              ; II or II+
-.if ::IIGS
-    sec                         ; the ID routine clears carry on a IIgs
-    jsr     IDROUTINE
-    bcs     notGS
-.endif
     rts
 
-.if ::IIGS
-notGS:
-    jsr     textScreen
-    jsr     inlinePrint
-    .byte   "THIS DISK OF LO-RES RESCUE IS FOR THE",13
-    .byte   "APPLE IIGS. USE THE OTHER DISK.",13,13,0
-    jmp     pressKeyToExit
-.endif
 
 tooOld:
     jsr     textScreen
@@ -9064,6 +9077,15 @@ quit_params:
 
 machineType:    .byte   MACHINE_IIE     ; set by initMachine
 screenPage:     .byte   $00     ; Either $00 or $04 to add to line page
+; Every LdaScreen / StaScreen (initMachine patches them on a IIgs). Must
+; come after the last of them in this file
+screenSites:
+.repeat screenSiteCount, I
+    .addr   .ident(.sprintf("screenSite%d", I))
+.endrepeat
+screenSitesEnd:
+.assert screenSiteCount = 16, warning, "screenSites: a LdaScreen / StaScreen added or removed (fine: just check the count)"
+
 savedSpeed:     .byte   0       ; IIgs: CYAREG at startup (bit 7 = fast)
 savedClockCtl:  .byte   0       ; IIgs: CLOCKCTL at startup (border color)
 scrollOffset:   .byte   0       ; buffer column at left edge, 0..127
