@@ -8,6 +8,9 @@ assembly and played entirely in **lo-res graphics**: the whole screen is
 
 ![Nibble jumps a boulder thrown by D. Fragment, the blue world's boss](images/screenshots/blue_boss.gif)
 
+**[Play it in your browser](https://apple2ts.com/?theme=minimal&#https://github.com/pmwasson/LoResRescue/raw/refs/heads/main/disk/loresrescue.dsk)** ·
+**[Download the disk](https://github.com/pmwasson/LoResRescue/raw/refs/heads/main/disk/loresrescue.dsk)** (for a IIe, IIc or IIgs, or an emulator)
+
 ## The story
 
 Meet **Nibble**, a single white pixel: half a byte of screen memory, hence
@@ -63,8 +66,7 @@ If the names sound familiar, you've probably typed them into Applesoft BASIC.
 
 - **Full-screen lo-res at 60 frames per second**, double buffered and synced
   to the vertical blank for smooth, tear-free scrolling.
-- **Hand-drawn levels**, 128 columns wide and wrapping, drawn pixel by pixel
-  as images.
+- **Hand-drawn levels**, drawn pixel by pixel.
 - **Real physics for one pixel:** variable-height jumps (hold the button to
   jump higher), gravity and landing,
   with moving platforms that carry you, push you and can crush you.
@@ -127,7 +129,7 @@ the level or to the last checkpoint you touched. Lives are unlimited.
 | Respawn (if you get stuck) | | Return |
 | Quit to ProDOS | | Esc |
 
-Moving, jumping and Return are ignored while a scene is playing.
+The controls pause while a scene plays.
 
 ## Download and play
 
@@ -135,7 +137,7 @@ Moving, jumping and Return are ignored while a scene is playing.
 with the Apple2TS emulator: no download needed.
 
 The ready-to-run disk image is in this repository:
-[`disk/loresrescue.dsk`](disk/loresrescue.dsk), a 140K ProDOS disk that
+[`disk/loresrescue.dsk`](https://github.com/pmwasson/LoResRescue/raw/refs/heads/main/disk/loresrescue.dsk) (a direct download), a 140K ProDOS disk that
 boots straight into the game on a IIe, IIc or IIgs. On a IIgs the game
 draws its second lo-res screen straight into the IIgs video memory, so it
 also works on the original (ROM 01) IIgs, which can't show that screen
@@ -166,6 +168,46 @@ Get the disk onto your Apple II any of these ways, then boot it:
   MicroDrive/Turbo and similar devices can boot `.dsk` images directly.
 - **Existing ProDOS volume:** copy the `RESCUE.SYSTEM` file to it and run it
   from your program launcher or with `-RESCUE.SYSTEM` from BASIC.SYSTEM.
+
+## Under the hood
+
+For Apple II programmers, a few of the tricks inside:
+
+- **60 frames per second, double buffered:** each frame redraws the whole
+  screen from the level into the hidden lo-res page with fully unrolled
+  copy code (about 57% of a frame), then draws the moving things on top
+  and flips pages during the vertical blank. The IIe, IIc and IIgs each
+  have their own way to find the blank; the II+ has none, which is why it
+  isn't supported.
+- **The joystick is read while drawing:** reading an Apple II paddle
+  normally means a loop counting until its timer runs out, which takes up
+  to about 3,000 cycles and a different time on every read. Instead, the
+  screen copy starts the paddle timer and checks it twice on its way,
+  about a third and two thirds through the paddle's range: still running
+  or not tells left, middle or right, for a few cycles and the same time
+  every frame.
+- **The level is the collision map:** there's no separate map of walls.
+  Anything that isn't a background color is solid, so whatever is drawn
+  in the image is what Nibble stands on.
+- **Physics from a table:** the jump is a precomputed 8.8 fixed-point
+  table, so every jump is the same, and holding the button longer jumps
+  higher.
+- **One file:** the code and every level fit in a single 35K ProDOS
+  system file. The levels are LZ compressed and unpacked as each one
+  starts.
+- **Sound while drawing:** the one-bit speaker is clicked inside the loop
+  that waits for the vertical blank, so effects and tunes cost the game
+  no time.
+- **One disk for every machine:** the original (ROM 01) Apple IIgs can't
+  show lo-res page 2 the usual way, so on any IIgs the game patches
+  itself at startup to draw that page straight into the IIgs video memory
+  with 65816 long addressing. A IIe or IIc runs the code unchanged.
+- **Event-driven scenes:** levels and bosses are scripted with events,
+  timers, tunes, camera pans and art copied onto the level.
+- **Screenshots from the game itself:** the pictures in this README were
+  made by running the real game in a 6502 emulator written in Python
+  (`scripts/screenshot.py`), which also measures how much of each frame
+  the code uses (`scripts/frameTime.py`).
 
 ## Building from source
 
@@ -259,6 +301,10 @@ Breakpoint's jaw moves.
 
 For more about Lo-Res Rescue, and more exciting games for your Apple II,
 visit **[lasermego.com/a2sw](https://www.lasermego.com/a2sw)**.
+
+## Credits
+
+Made by Paul Wasson. Thanks to BJW, PLD and SEW for playtesting.
 
 ## License
 
