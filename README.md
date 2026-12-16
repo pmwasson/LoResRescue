@@ -117,8 +117,8 @@ the level or to the last checkpoint you touched. Lives are unlimited.
   ROM)
 - One 5.25" floppy drive, or any ProDOS-compatible storage
 - Joystick optional
-- The Apple II and II+ are **not supported**: they have no way for the
-  game to sync to the screen
+- The Apple II and II+ are **not supported** due to the lack of a vertical
+  blank (VBL) status flag
 
 ## Controls
 
@@ -176,9 +176,8 @@ For Apple II programmers, a few of the tricks inside:
 - **60 frames per second, double buffered:** each frame redraws the whole
   screen from the level into the hidden lo-res page with fully unrolled
   copy code (about 57% of a frame), then draws the moving things on top
-  and flips pages during the vertical blank. The IIe, IIc and IIgs each
-  have their own way to find the blank; the II+ has none, which is why it
-  isn't supported.
+  and flips pages during the vertical blank, found with the VBL status
+  flag of the IIe, IIc or IIgs (each works a little differently).
 - **The joystick is read while drawing:** reading an Apple II paddle
   normally means a loop counting until its timer runs out, which takes up
   to about 3,000 cycles and a different time on every read. Instead, the
@@ -204,10 +203,6 @@ For Apple II programmers, a few of the tricks inside:
   with 65816 long addressing. A IIe or IIc runs the code unchanged.
 - **Event-driven scenes:** levels and bosses are scripted with events,
   timers, tunes, camera pans and art copied onto the level.
-- **Screenshots from the game itself:** the pictures in this README were
-  made by running the real game in a 6502 emulator written in Python
-  (`scripts/screenshot.py`), which also measures how much of each frame
-  the code uses (`scripts/frameTime.py`).
 
 ## Building from source
 
