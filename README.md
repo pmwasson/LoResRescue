@@ -121,8 +121,12 @@ the level or to the last checkpoint you touched. Lives are unlimited.
 - Color monitor or TV required
 - One 5.25" floppy drive, or any ProDOS-compatible storage
 - Joystick recommended (the keyboard works too)
-- The Apple II and II+ are **not supported** due to the lack of a vertical
-  blank (VBL) status flag
+- **Apple II and II+: limited support** (from version 1.1). These machines
+  have no vertical blank (VBL) status flag and can't tell when a key is
+  held down, so the game shows a warning first and then plays with:
+  - joystick only (no keyboard movement; without a joystick it won't start)
+  - speed that varies slightly by level
+  - some tearing when the screen scrolls
 
 ## Controls
 

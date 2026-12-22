@@ -157,13 +157,28 @@ planned, so the player must not follow the friend out.
   On a IIgs `initMachine` saves `CYAREG` (`savedSpeed`) before
   slowing to 1MHz, and `quit` puts the speed bit back.
   It also makes the border black (`CLOCKCTL` low nibble, `savedClockCtl`;
-  author's request), and `quit` puts the startup color back. The II+ is
-  deliberately not supported.
-- **64K IIe or newer.** `main`: `checkMachine` (ProDOS `MACHID` bit 7 =
-  0 → II/II+: "LO-RES RESCUE REQUIRES AN APPLE IIE OR NEWER." in
-  uppercase, then "PRESS ANY KEY TO EXIT" (`pressKeyToExit`) and `quit`;
-  printed with `inlinePrint` from `inline_print.asm`), `initMachine`,
-  `detectJoystick`, `gameStart`. (Commit a7351ab had the levels in aux
+  author's request), and `quit` puts the startup color back.
+- **II / II+: limited support** (2026-12-21, after someone patched v1.0
+  to run on a II+ with a fixed `WAIT` and one `soundStep` a frame: a
+  buzz). `initMachine` checks ProDOS `MACHID` first: bit 7 = 0 (II or
+  II+) → `MACHINE_IIPLUS` (3), nothing else set up. `waitVBL` then can't
+  sync: it calls `soundStep` for about `IIPLUS_WAIT` (4,000) cycles,
+  each pass subtracting its cost in 5-cycle units (`IIPLUS_SILENT_COST`
+  11, `IIPLUS_PLAY_COST` 14 + pitch; checked in the 6502 emulator: 4.1–4.3K
+  cycles, the pitches right but ~37 cycles longer per half period than
+  the IIe loop, so high sounds are lower: the jump ~14%). Frames are their
+  work (11–14K) + the wait: ~57–67 fps, unsynced flips (some tearing).
+  The keyboard's held-key test (`KBDSTRB` bit 7) doesn't exist there, so
+  joystick only. A floating-bus beam sync was discussed (real 60 Hz, no
+  tearing; needs Sather's video address map and a real II+), not done.
+  Played by the author in AppleWin (II+): plays well. ProDOS 2.4.2 runs
+  on a II / II+ and won't boot without 64K, so no memory check is needed.
+- **Startup.** `main`: `initMachine`, `detectJoystick`, `checkMachine`
+  (on a II / II+ only, in uppercase with `inlinePrint` from
+  `inline_print.asm`: with a joystick a "LIMITED SUPPORT" warning listing
+  the limits, then Esc quits and a button (waits for its release, so it
+  isn't a held jump) or any other key plays; without one "A JOYSTICK IS
+  REQUIRED ON A II OR II+." and `pressKeyToExit`), `gameStart`. (Commit a7351ab had the levels in aux
   memory loaded from `DATA/LEVELS`, 128K only; replaced by packing them
   into the binary.)
 - **Input:** joystick X read with "paddle taps" inside `drawScreen`.

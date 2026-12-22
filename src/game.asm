@@ -59,15 +59,15 @@ screenSiteCount .set 0
 ;-----------------------------------------------------------------------------
 ; main
 ;
-; Check for a IIe or newer, turn on full screen low-res and start the
-; game loop
+; Set up the machine (a II / II+ gets a warning first), turn on full
+; screen low-res and start the game loop
 ;-----------------------------------------------------------------------------
 
 .proc   main
 
-    jsr     checkMachine        ; doesn't return unless a IIe or newer
     jsr     initMachine
     jsr     detectJoystick
+    jsr     checkMachine        ; II / II+: a warning, or quits (no joystick)
 
     jsr     gameStart
 
@@ -352,6 +352,13 @@ done:
 
 .proc   initMachine
 
+    lda     MACHID
+    bmi     notIIPlus           ; II or II+: no VBL, waitVBL uses a timed wait
+    lda     #MACHINE_IIPLUS
+    sta     machineType
+    rts
+
+notIIPlus:
     ; ID routine clears carry on a IIgs, is an RTS on 8-bit machines
     sec
     jsr     IDROUTINE
@@ -434,6 +441,8 @@ done:
     beq     iie
     cmp     #MACHINE_IIGS
     beq     iigs
+    cmp     #MACHINE_IIPLUS
+    beq     iiPlus
 
 iic:
     jsr     soundStep
@@ -459,7 +468,46 @@ iigsBlank:
     bpl     iigsBlank           ; drawing, wait for blank to start
     jmp     soundTick           ; tail call
 
+    ; II / II+: no VBL to wait for. Keep calling soundStep (so the sound
+    ; has its pitch) for about IIPLUS_WAIT cycles, counted down in
+    ; 5-cycle units by what each pass cost. The frame rate isn't locked:
+    ; a frame is its work + this wait
+iiPlus:
+    lda     #<(IIPLUS_WAIT/5)
+    sta     iiPlusWaitLo
+    lda     #>(IIPLUS_WAIT/5)
+    sta     iiPlusWaitHi
+iiPlusLoop:
+    jsr     soundStep           ; silent ~19 cycles, playing ~25 + 5 x pitch
+    lda     soundTicks
+    bne     iiPlusPlaying
+    lda     #IIPLUS_SILENT_COST
+    bne     iiPlusCount         ; always
+iiPlusPlaying:
+    lda     soundPitch
+    clc
+    adc     #IIPLUS_PLAY_COST
+    bcc     iiPlusCount
+    lda     #$FF                ; (a pitch over ~240: near enough)
+iiPlusCount:
+    eor     #$FF                ; wait -= A
+    sec
+    adc     iiPlusWaitLo
+    sta     iiPlusWaitLo
+    lda     iiPlusWaitHi
+    adc     #$FF
+    sta     iiPlusWaitHi
+    bcs     iiPlusLoop          ; until it goes below 0
+    jmp     soundTick           ; tail call
+
 .endproc
+
+IIPLUS_WAIT         = 4000      ; cycles: most frames' work is 11-14K
+IIPLUS_SILENT_COST  = 11        ; a silent pass, in 5-cycle units (55 cycles)
+IIPLUS_PLAY_COST    = 14        ; a playing pass beyond 5 x pitch (~68 cycles)
+
+iiPlusWaitLo:   .byte   0
+iiPlusWaitHi:   .byte   0
 
 .if DEBUG
 ;-----------------------------------------------------------------------------
@@ -488,7 +536,10 @@ SPILL_FLASH         = 8
     beq     iie
     cmp     #MACHINE_IIGS
     beq     iigs
-
+    cmp     #MACHINE_IIPLUS
+    bne     :+
+    rts                         ; II / II+: no VBL to check
+:
     lda     RDVBLBAR            ; IIc: VBL flag set?
     bmi     spill
     rts
@@ -1502,6 +1553,7 @@ done:
 MACHINE_IIE         = 0         ; machineType values
 MACHINE_IIC         = 1
 MACHINE_IIGS        = 2
+MACHINE_IIPLUS      = 3         ; II or II+ (no VBL)
 PADDLE_TAP_1        = 4         ; drawScreen pass to sample paddle (~1/3)
 PADDLE_TAP_2        = 8         ; drawScreen pass to sample paddle (~2/3)
 PLAYER_SCREEN_X     = 20        ; middle of the screen
@@ -8976,23 +9028,53 @@ next:
 ;-----------------------------------------------------------------------------
 ; checkMachine
 ;
-; Needs an Apple IIe or newer for vsync (ProDOS MACHID bit 7 = 0 on a II
-; or II+). Otherwise: a message, then quit on a key press (doesn't return)
+; After initMachine and detectJoystick. On a II / II+ (no vsync, no held
+; key test): with a joystick, a limited support warning (Esc quits, a
+; button or any other key returns); without one, a message, then quit on
+; a key press
 ;-----------------------------------------------------------------------------
 
 .proc   checkMachine
 
-    lda     MACHID
-    bpl     tooOld              ; II or II+
+    lda     machineType
+    cmp     #MACHINE_IIPLUS
+    beq     oldMachine
     rts
 
+oldMachine:
+    jsr     textScreen          ; uppercase: a II or II+ has no lowercase
+    bit     joystickFound
+    bmi     warn
 
-tooOld:
-    jsr     textScreen
-    jsr     inlinePrint         ; uppercase: a II or II+ has no lowercase
-    .byte   "LO-RES RESCUE REQUIRES AN APPLE IIE",13
-    .byte   "OR NEWER.",13,13,0
+    jsr     inlinePrint         ; keyboard movement needs held keys (IIe)
+    .byte   "A JOYSTICK IS REQUIRED ON A II OR II+.",13,13,0
     jmp     pressKeyToExit
+
+warn:
+    jsr     inlinePrint
+    .byte   "APPLE II/II+ DETECTED: LIMITED SUPPORT",13,13
+    .byte   "- JOYSTICK ONLY (NO KEYBOARD MOVEMENT)",13
+    .byte   "- SPEED VARIES SLIGHTLY BY LEVEL",13
+    .byte   "- SOME TEARING WHEN THE SCREEN SCROLLS",13,13
+    .byte   "PLAYS BEST ON AN APPLE IIE OR NEWER.",13,13
+    .byte   "ESC TO EXIT, BUTTON OR ANY KEY TO PLAY",0
+    bit     KBDSTRB             ; ignore a key pressed earlier
+waitInput:
+    lda     BUTTON0
+    ora     BUTTON1
+    bmi     release             ; a joystick button: play
+    lda     KBD
+    bpl     waitInput
+    bit     KBDSTRB
+    cmp     #KEY_ESC
+    bne     play
+    jmp     quit
+release:
+    lda     BUTTON0             ; wait for it to be let go, so it isn't
+    ora     BUTTON1             ;   a jump held into the game
+    bmi     release
+play:
+    rts
 
 .endproc
 
