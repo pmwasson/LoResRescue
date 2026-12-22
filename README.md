@@ -12,7 +12,7 @@ assembly and played entirely in **lo-res graphics**: the whole screen is
 | Riding a platform over the lava, with smooth scrolling | Jumping a boulder thrown by D. Fragment |
 
 **[Play it in your browser](https://apple2ts.com/?theme=minimal&#https://github.com/pmwasson/LoResRescue/raw/refs/tags/v1.1/disk/loresrescue.dsk)** ·
-**[Download the disk](https://github.com/pmwasson/LoResRescue/releases/latest/download/loresrescue.dsk)** (for a IIe, IIc or IIgs, or an emulator)
+**[Download the disk](https://github.com/pmwasson/LoResRescue/releases/latest/download/loresrescue.dsk)** (for a IIe, IIc or IIgs, limited II/II+ support, or an emulator)
 
 ## The story
 
@@ -96,7 +96,7 @@ If the names sound familiar, you've probably typed them into Applesoft BASIC.
   jumps, landings, cracks, drips, shots, checkpoints, bubbling slime and
   more, plus short tunes, all played without slowing the game.
 - **Joystick or keyboard:** the joystick is detected automatically, and the
-  arrow keys (or A and D) always work.
+  arrow keys (or A and D) work on a IIe or newer.
 
 ## Levels
 
@@ -120,7 +120,8 @@ the level or to the last checkpoint you touched. Lives are unlimited.
   ROM)
 - Color monitor or TV required
 - One 5.25" floppy drive, or any ProDOS-compatible storage
-- Joystick recommended (the keyboard works too)
+- Joystick recommended (the keyboard works too; joystick required on a
+  II/II+)
 - **Apple II and II+: limited support** (from version 1.1). These machines
   have no vertical blank (VBL) status flag and can't tell when a key is
   held down, so the game shows a warning first and then plays with:
@@ -210,6 +211,9 @@ For Apple II programmers, a few of the tricks inside:
   show lo-res page 2 the usual way, so on any IIgs the game patches
   itself at startup to draw that page straight into the IIgs video memory
   with 65816 long addressing. A IIe or IIc runs the code unchanged.
+- **No VBL on a II or II+:** with nothing to sync to, the game waits a
+  fixed time after each frame, and keeps clicking the speaker during that
+  wait so sounds keep their pitch.
 - **Event-driven scenes:** levels and bosses are scripted with events,
   timers, tunes, camera pans and art copied onto the level.
 
