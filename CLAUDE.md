@@ -471,7 +471,11 @@ planned, so the player must not follow the friend out.
   `endingRoll` (no friends, no sun), Nibble held and scrolled up with the
   title; then the credits and a new game. Not once the friends have
   fallen in. No player; the controls are unlocked so drips and
-  geysers run; `endingWait` stays set (Return = `gameStart`, Esc quits).
+  geysers run; `endingWait` = `$C0` in the credits and the idle title
+  scroll: bit 6 = any key but Esc calls `gameStart` (2026-12-22, the
+  author's request; the debug Space too); the ending's title page and
+  scroll keep `$80`, Return only, so a stray key doesn't lose the ending.
+  Esc always quits.
   The PNG has no markers (no start or background), only object paths;
   objects start over at a load (the script lists those on screen then)
   and may not be cut by a level's edge (error). All credits levels share
@@ -1301,14 +1305,28 @@ enables:
   objX = `ghostSwitchX` (a moved switch), A = 2 if its rectangle has no
   `ghostFrom` pixel (a moved or recolored ghost).
 
+## Making a release
+
+- **Always move the `release` branch** (2026-12-22, the author's request)
+  after `gh release create vX.Y`: `git push origin
+  "vX.Y^{commit}:refs/heads/release"`. It exists only on GitHub and always
+  points at the newest release's commit; never commit to it. The README's
+  Apple2TS links load `raw/refs/heads/release/disk/loresrescue.dsk` from
+  it, so they need no edit at a release (GitHub may serve the old disk for
+  a few minutes).
+- So the tagged commit's `disk/loresrescue.dsk` must be the disk attached
+  to the release, still named `loresrescue.dsk` (the README's download links
+  use `releases/latest/download/loresrescue.dsk`).
+
 ## Open items
 
 - **Released v1.0** (2026-12-16): `gh release create v1.0` on commit
   71d0e5c with `disk/loresrescue.dsk` attached, after the author played
   that disk on a real IIe and a ROM 01 IIgs. The README's download links
   go to `releases/latest/download/loresrescue.dsk`; its browser (Apple2TS)
-  links, and the lasermego page's links, use the tag
-  (`raw/refs/tags/vX.Y/...`): update those at each release. A fix is
+  links used the tag until 2026-12-22, now the `release` branch (see Making
+  a release); the lasermego page's links still used the tag
+  (`raw/refs/tags/vX.Y/...`) then: the author's to switch. A fix is
   1.0.1 and so on.
 - **Released v1.1** (2026-12-21): limited II / II+ support (see Engine
   design), a minor version since it adds machines. Commit 4e5b998 has

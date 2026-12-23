@@ -818,6 +818,8 @@ done:
 ;           the player gets stuck: a death with cause DEATH_KEY. Ignored
 ;           while the controls are locked
 ;   Esc     quit to ProDOS
+;   Any key but Esc starts over during the credits and the idle title scroll
+;           (endingWait bit 6); only Return on the ending's title page
 ;   Space   skip to the next level: posts EVT_LEVEL_END (cheat, debug
 ;           build only)
 ;   Ctrl-C  open the bonus world now, on the title page (cheat, debug
@@ -859,6 +861,12 @@ done:
 
 newKey:
     bit     KBDSTRB             ; clear the strobe
+    bit     endingWait          ; V = the credits or the idle title scroll:
+    bvc     :+                  ;   any key but Esc starts over
+    cmp     #KEY_ESC
+    beq     :+
+    jmp     gameStart           ; tail call
+:
     cmp     #KEY_A | $20        ; a lowercase letter: make it uppercase
     bcc     upper
     cmp     #KEY_Z | $20 + 1
@@ -5186,7 +5194,8 @@ allGone:
     lda     #$80
     sta     playerHold
     sta     endingOn
-    sta     endingWait          ; Return starts over
+    lda     #$C0
+    sta     endingWait          ; any key starts over
     lda     #0
     sta     endingRolls
     jmp     endingRoll          ; tail call
@@ -5317,7 +5326,7 @@ fill:
 ; level is loaded and shown from column 0, the same picture. It stops at
 ; CREDITS_END of the last level, a black screen, and CREDITS_END_HOLD
 ; later a new game starts. No player; the controls aren't locked, so
-; that drips and geysers run. Return starts over, Esc quits (endingWait).
+; that drips and geysers run. Any key starts over, Esc quits (endingWait).
 ;-----------------------------------------------------------------------------
 
 CREDITS_TIMER       = 1
@@ -5351,8 +5360,8 @@ start:
     sta     scrollOffset
     lda     #CAMERA_HOLD
     sta     cameraMode
-    lda     #$80
-    sta     endingWait          ; Return starts over
+    lda     #$C0
+    sta     endingWait          ; any key starts over
     lda     creditsTicks        ; (not inputState: startLevel's
     sec                         ;   unlockInput set it)
     sbc     #CREDITS_LOAD_TICKS + 1
@@ -9565,7 +9574,8 @@ creditsTicks:   .byte   CREDITS_TICKS   ; ticks per column now
 endingRolls:    .byte   0       ; steps the title has scrolled up
 endingOn:       .byte   0       ; bit 7: this title page is the ending
 endingWait:     .byte   0       ; bit 7: the ending's title shown: Return
-                                ;   starts over (startLevel clears it)
+                                ;   starts over (startLevel clears it);
+                                ;   bit 6 too: any key but Esc does
 platMask:       .byte   0       ; nibble to keep (drawObjRow)
 platLead:       .byte   0       ; column being drawn (moveHPlat)
 platTrail:      .byte   0       ; column being erased (moveHPlat)
