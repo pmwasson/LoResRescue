@@ -1212,7 +1212,9 @@ told to stop: `muteSound` runs before the level load in `startLevel` and
 in `quit` (with `stopMusic`). One effect at a time (the author: fine). AY period = 5 x pitch / 8 + 4. Without a
 board the sound is as in step 1. Tested in the 6502 emulator with a
 simulated board (scratch copy of emu6502.py passing $C100-$C7FF to
-`io_read` / `io_write`: the repo's stops at $C0FF).
+`io_read` / `io_write`: the repo's stops at $C0FF). Played by the author in
+AppleWin with a Mockingboard C and with a Phasor (works the same: it starts
+in Mockingboard mode); not on a real board.
 
 **Background music** (2026-12-24; Mockingboard only: the speaker has too
 few cycles left a frame). Claude's loops, approved by the author as WAV

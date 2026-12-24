@@ -95,6 +95,9 @@ If the names sound familiar, you've probably typed them into Applesoft BASIC.
 - **Sound and music** on the Apple's one-bit speaker: sound effects for
   jumps, landings, cracks, drips, shots, checkpoints, bubbling slime and
   more, plus short tunes, all played without slowing the game.
+- **Background music with a Mockingboard** (from version 1.2): each world
+  and the boss fights get their own music, with the sound effects playing
+  over it. The card is found automatically.
 - **Joystick or keyboard:** the joystick is detected automatically, and the
   arrow keys (or A and D) work on a IIe or newer.
 
@@ -122,6 +125,9 @@ the level or to the last checkpoint you touched. Lives are unlimited.
 - One 5.25" floppy drive, or any ProDOS-compatible storage
 - Joystick recommended (the keyboard works too; joystick required on a
   II/II+)
+- Optional: a **Mockingboard** or **Phasor** sound card, in any slot but 3,
+  for background music (from version 1.2). On a IIgs, set its slot to "Your
+  Card" in the Control Panel. Not supported on a IIc
 - **Apple II and II+: limited support** (from version 1.1). These machines
   have no vertical blank (VBL) status flag and can't tell when a key is
   held down, so the game shows a warning first and then plays with:
@@ -136,6 +142,7 @@ the level or to the last checkpoint you touched. Lives are unlimited.
 | Move | Left / right | ← / → arrow keys, or A / D |
 | Jump (hold for higher) | Either button | Open-Apple or Solid-Apple (Option on a IIgs) |
 | Respawn (if you get stuck) | | Return |
+| Music off / on (with a Mockingboard) | | M |
 | Quit to ProDOS | | Esc |
 
 The controls pause while a scene plays.
@@ -161,7 +168,8 @@ example:
 - **[AppleWin](https://github.com/AppleWin/AppleWin)** (Windows): choose an
   Apple //e (enhanced), insert `loresrescue.dsk` in drive 1 and reboot. The build
   script launches it this way:
-  `Applewin -d1 loresrescue.dsk`
+  `Applewin -d1 loresrescue.dsk`. For the background music, choose a
+  Mockingboard for slot 4 in the configuration's Slots tab.
 - **[Crossrunner](https://www.crossrunner.gs/)** (Windows, Apple IIgs):
   boot `loresrescue.dsk` (the same disk).
 - **Others:** [MAME](https://www.mamedev.org/),
@@ -201,12 +209,16 @@ For Apple II programmers, a few of the tricks inside:
 - **Physics from a table:** the jump is a precomputed 8.8 fixed-point
   table, so every jump is the same, and holding the button longer jumps
   higher.
-- **One file:** the code and every level fit in a single 35K ProDOS
+- **One file:** the code and every level fit in a single 37K ProDOS
   system file. The levels are LZ compressed and unpacked as each one
   starts.
 - **Sound while drawing:** the one-bit speaker is clicked inside the loop
   that waits for the vertical blank, so effects and tunes cost the game
   no time.
+- **Mockingboard without interrupts:** the card is found by reading its
+  timer twice, 8 cycles apart, and checking that it counted 8. The game
+  then updates the sound chip once a frame, writing only the registers that
+  changed: melody and bass on two channels, sound effects on the third.
 - **One disk for every machine:** the original (ROM 01) Apple IIgs can't
   show lo-res page 2 the usual way, so on any IIgs the game patches
   itself at startup to draw that page straight into the IIgs video memory
@@ -236,9 +248,9 @@ build.bat
 ```
 
 This converts the images in `images/` to `build/*.asm`, packs the levels
-(LZ compressed, so they all fit inside the program), assembles
-`src/game.asm`, writes the disk image to `disk/loresrescue.dsk` and starts
-AppleWin.
+(LZ compressed, so they all fit inside the program), converts the music,
+assembles `src/game.asm`, writes the disk image to `disk/loresrescue.dsk`
+and starts AppleWin.
 
 For a debug build, set `DEBUG = 1` near the top of `src/game.asm`: Space
 then skips to the next level (a boss level counts as beaten), and a white
@@ -265,8 +277,8 @@ To add a level:
    `Level` line for it; add its `LEVEL_*` name at the same position in
    the list in `src/levelDefs.asm`.
 4. In `src/game.asm`, add its `levelNext` entry (the level that follows
-   it) and an entry for its id to `levelHandlerLo` and `levelHandlerHi`:
-   `defaultEventHandler`, or the level's own event handler if it needs
+   it), its `levelMusic` entry (the background music) and an entry for
+   its id to `levelHandlerLo` and `levelHandlerHi`: `defaultEventHandler`, or the level's own event handler if it needs
    special behavior (switches, scenes, music).
 
 ### Scenes and animation
@@ -295,13 +307,25 @@ side by side in the level image itself, `scripts/diffFrames.py` writes code
 that changes only the bytes that differ between two frames: that's how
 Breakpoint's jaw moves.
 
+## Changing the music
+
+The background music is plain text in `music/themes.txt`: notes such as `C5`
+and `F#4`, one per step, with `-` for a rest. The comments at the top of
+the file explain the format. To hear a song without building the game,
+this makes a WAV file that imitates the sound card:
+
+```
+python3 scripts/musicConvert.py music/themes.txt --wav . blue
+```
+
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
 | `src/` | game source (`game.asm`), hardware defines, build script, linker config |
 | `images/` | level PNGs (`level_title.png` is the title page), the title animation frames and the README's screenshots (`images/screenshots/`) |
-| `scripts/` | image/level converter, level packer, frame differ, jump table generator, a frame timer that runs the game in a 6502 emulator (`frameTime.py`), and a screenshot maker using the same emulator (`screenshot.py`) |
+| `music/` | the background music, as text (`themes.txt`) |
+| `scripts/` | image/level converter, level packer, music converter, frame differ, jump table generator, a frame timer that runs the game in a 6502 emulator (`frameTime.py`), and a screenshot maker using the same emulator (`screenshot.py`) |
 | `disk/` | the playable disk image and the blank ProDOS template |
 | `build/` | generated files (not in git) |
 
@@ -313,6 +337,9 @@ visit **[lasermego.com/a2sw](https://www.lasermego.com/a2sw)**.
 ## Credits
 
 Made by Paul Wasson. Thanks to BJW, PLD and SEW for playtesting.
+
+The yellow boss's music is from Edvard Grieg's *In the Hall of the Mountain
+King* (1875).
 
 ## License
 
