@@ -865,7 +865,11 @@ newKey:
     bvc     :+                  ;   any key but Esc starts over
     cmp     #KEY_ESC
     beq     :+
-    jmp     gameStart           ; tail call
+startOver:
+    jsr     gameStart           ; its unlockInput sets inputState to a held
+    lda     inputState          ;   jump, but this tick's inputPrev is
+    sta     inputPrev           ;   already copied: copy it again, or it's
+    rts                         ;   a new press and Nibble jumps
 :
     cmp     #KEY_A | $20        ; a lowercase letter: make it uppercase
     bcc     upper
@@ -894,9 +898,7 @@ notRight:
     cmp     #KEY_RETURN
     bne     notReturn
     bit     endingWait          ; the ending's title shown: start over
-    bpl     :+
-    jmp     gameStart           ; tail call
-:
+    bmi     startOver
     bit     inputLocked
     bmi     done                ; controls locked
     lda     #DEATH_KEY
