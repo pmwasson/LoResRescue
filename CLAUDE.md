@@ -1194,9 +1194,7 @@ the slide and counts both down. `playSound` replaces the effect,
 `playTune` stops the effect playing (its first note is heard); `startLevel`
 stops the note, not the effect (the level sound). Checked in the 6502
 emulator by timing the speaker toggles: effects and tunes the same as
-before when they don't overlap. Planned next, each to be agreed first:
-background music
-(Mockingboard only: the speaker has too few cycles left a frame).
+before when they don't overlap.
 
 **Mockingboard** (2026-12-24, step 2): `detectMockingboard` (from `main`)
 looks for a 6522 whose timer 1 counts 8 in 8 cycles, 8 times running, in
@@ -1211,10 +1209,41 @@ No interrupts: `mbWrite` (X = AY register, A = value, ~120 cycles) runs
 when a note starts or ends, and `mbEffect` (once a frame, from `waitVBL`)
 writes channel B's period and volume when they change. The chip plays until
 told to stop: `muteSound` runs before the level load in `startLevel` and
-in `quit`. AY period = 5 x pitch / 8 + 4. Without a
+in `quit` (with `stopMusic`). One effect at a time (the author: fine). AY period = 5 x pitch / 8 + 4. Without a
 board the sound is as in step 1. Tested in the 6502 emulator with a
 simulated board (scratch copy of emu6502.py passing $C100-$C7FF to
 `io_read` / `io_write`: the repo's stops at $C0FF).
+
+**Background music** (2026-12-24; Mockingboard only: the speaker has too
+few cycles left a frame). Claude's loops, approved by the author as WAV
+previews, plus Grieg's Mountain King (public domain, checked against a
+score) for the yellow boss; Danse macabre was tried for purple, the author
+liked the original waltz better. The notes are text in `music\themes.txt`
+(format explained there); `scripts\musicConvert.py` makes `build\music.asm`
+(from `build.bat`; before assembling by hand run it through `cmd /c`), or
+previews: `python3 scripts\musicConvert.py music\themes.txt --wav FOLDER
+[name ...]`. 8 songs = 969 bytes with the tables.
+- `startMusic` (A = `MUSIC_*`; the same song just goes on) / `stopMusic`.
+  `levelMusic` (by level number, next to `levelNext`; a new level needs an
+  entry) is started by `startLevel` before the load, so a world's levels
+  share their music without a break; deaths don't touch it. The bonus
+  world's four levels share `MUSIC_BONUS`. Title, warp and the bosses: none. The bosses start `MUSIC_BOSS` /
+  `MUSIC_YELLOW_BOSS` where `TUNE_BOSS`'s end unlocks the controls, and stop
+  it when beaten (the outro is quiet until the happy tune).
+- `musicTick` (from `waitVBL`): melody on tone channel A, bass on C, the
+  bass a frame later so their writes don't share a frame. Channel A is also
+  the notes': `playTune` stops the music; no `playNote` while it plays. It uses
+  `tilePtr0/1`. The credits' song plays once, timed to end just before they do
+  (at normal speed): a wider credits.png needs a new length.
+- Volumes: `MUSIC_MELODY_VOLUME` 11, `MUSIC_BASS_VOLUME` 10 (effects 15);
+  musicConvert.py has copies for the previews.
+- **M** (`toggleMusic`, `musicOff` bit 7, kept until reboot) turns the
+  music off and on, also in the credits (where other keys start over);
+  effects and tunes play on. Without a board M is an ordinary key.
+- Checked in the emulator with the simulated board: every song's registers
+  equal the converter's frames, frame by frame; about 300 more cycles a
+  frame than the speaker on average, and no level spills that didn't before
+  (frameTime.py runs without a board, so it doesn't show this).
 
 Keep pitch ≤ ~200 so VBL latency stays low.
 

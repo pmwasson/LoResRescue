@@ -436,15 +436,17 @@ done:
 
 .proc   waitVBL
 
+    bit     mbFound
+    bpl     :+
+    jsr     mbEffect            ; the Mockingboard plays everything
+    jsr     musicTick
+:
 .if ::DEBUG
     jsr     checkFrameTime
 .endif
+    ldx     #0
     bit     mbFound
-    bpl     speaker
-    jsr     mbEffect            ; the Mockingboard plays everything:
-    ldx     #0                  ;   the speaker is silent
-    beq     picked              ; always
-speaker:
+    bmi     picked              ; the speaker is silent
     lda     soundPitch          ; this frame's voice: the effect wins
     ldx     soundTicks
     bne     picked
@@ -701,8 +703,12 @@ done:
 
 .proc   stopNote
 
+    lda     noteTicks           ; (none: channel A may be the music's)
+    beq     done
     lda     #0
     sta     noteTicks
+    ; fall through
+silence:
     bit     mbFound
     bpl     done
     jmp     mbNoteOff           ; tail call
@@ -710,6 +716,7 @@ done:
     rts
 
 .endproc
+silenceNote = stopNote::silence
 
 ;-----------------------------------------------------------------------------
 ; muteSound
@@ -717,7 +724,8 @@ done:
 ; Stop the note and silence the effect. A Mockingboard plays until told to
 ; stop, so call this before anything that stops the frames for a while (a
 ; level load) or for good (quit). An effect with time left (the level
-; sound) goes on at the next waitVBL
+; sound) goes on at the next waitVBL. The music isn't stopped (startLevel:
+; it holds its notes over the load; quit calls stopMusic too)
 ; Clobbers A, X and Y
 ;-----------------------------------------------------------------------------
 
@@ -807,7 +815,7 @@ note:
     beq     done
     dec     noteTicks
     bne     done
-    jsr     stopNote
+    jsr     silenceNote
     ldx     #SND_NOTE
     lda     #EVT_SOUND_END
     jmp     postEvent           ; tail call
@@ -823,8 +831,9 @@ done:
 ; A is the AY's data, port B its control lines. The first is wired to the
 ; left output and the second to the right, so every write goes to both (on
 ; a board with one chip the second write does nothing). Notes use tone
-; channel A, effects channel B. No interrupts: the game writes the
-; registers when a note starts and ends, and once a frame for an effect.
+; channel A, effects channel B, the music A and C (musicTick). No
+; interrupts: the game writes the registers when a note starts and ends,
+; and once a frame for effects and music, only what changed.
 ;-----------------------------------------------------------------------------
 
 MB_PORT_B           = $00       ; 6522 registers (+$80: the second 6522)
@@ -841,9 +850,12 @@ MB_AY_LATCH         = 7         ; port A = register number
 AY_PERIOD_A_LO      = 0         ; AY registers
 AY_PERIOD_A_HI      = 1
 AY_PERIOD_B_LO      = 2         ; (the high bytes stay 0)
+AY_PERIOD_C_LO      = 4
+AY_PERIOD_C_HI      = 5
 AY_MIXER            = 7         ; 0 bits turn on: tone A B C, noise A B C
 AY_VOLUME_A         = 8
 AY_VOLUME_B         = 9
+AY_VOLUME_C         = 10
 
 MB_NOTE_VOLUME      = 15        ; 0..15: the balance of notes and effects
 MB_EFFECT_VOLUME    = 15
@@ -909,7 +921,7 @@ chip:
     beq     chip
 
     ldx     #AY_MIXER
-    lda     #%00111100          ; tones A and B
+    lda     #%00111000          ; tones A, B and C
     jmp     mbWrite             ; tail call
 
 next:
@@ -1051,6 +1063,327 @@ done:
 .endproc
 
 ;-----------------------------------------------------------------------------
+; Background music (Mockingboard only)
+;
+; Two voices, the melody on tone channel A and the bass on C, looping. The
+; songs come from music\themes.txt (musicConvert.py: music.asm has the
+; tables and explains the data). startMusic plays song MUSIC_*; if it is
+; already playing it just goes on, so a world's levels share their music
+; without a break (levelMusic: startLevel calls it for every level). The
+; bosses start theirs when the fight starts, and stop it when beaten.
+; playTune stops it: tunes and notes use channel A too, so no playNote while
+; music plays. M turns it off and on (toggleMusic).
+;
+; musicTick runs once a frame. Notes start on a step (musicStepLen frames),
+; the bass a frame after the melody, so their register writes don't fall in
+; the same frame. Each note fades a volume step every musicMelodyDecay /
+; musicBassDecay frames; on its rests the melody repeats the note, quieter
+; each time, like an echo (musicEchoes times; 0: it just fades on).
+;-----------------------------------------------------------------------------
+
+MUSIC_NONE          = $FF       ; musicSong: silent
+MUSIC_MELODY_VOLUME = 11        ; 0..15 (the effects: MB_EFFECT_VOLUME)
+MUSIC_BASS_VOLUME   = 10
+MUSIC_ECHO_DROP     = 3         ; volume steps
+MUSIC_FADE_DROP     = 2
+
+; Play song A (MUSIC_NONE: stop). Clobbers A, X and Y
+.proc   startMusic
+
+    cmp     musicSong
+    beq     done                ; already playing
+    pha
+    jsr     stopMusic
+    pla
+    sta     musicSong
+    tax
+    bmi     done
+    lda     musicStepFirst,x
+    sta     musicStepLen
+    lda     musicFasterBars,x
+    sta     musicFasterLeft
+    lda     #0
+    sta     musicBar
+    sta     musicStepsLeft      ; the next step starts a bar
+    sta     musicFrame
+    sta     musicMelodyVolume
+    sta     musicBassVolume
+done:
+    rts
+
+.endproc
+
+; Clobbers A, X and Y
+.proc   stopMusic
+    lda     #MUSIC_NONE
+    sta     musicSong
+    ; fall through
+.endproc
+
+; Silence the music's channels (nothing written if they are, e.g. without
+; a Mockingboard)
+.proc   muteMusic
+    lda     #0
+    jsr     musicSetMelody
+    lda     #0
+    jmp     musicSetBass        ; tail call
+.endproc
+
+; The M key: music off / on (it goes on where it was)
+.proc   toggleMusic
+    lda     musicOff
+    eor     #$80
+    sta     musicOff
+    bmi     muteMusic
+    rts
+.endproc
+
+; Set a voice's volume to A if it changed
+.proc   musicSetMelody
+    cmp     musicMelodyNow
+    beq     done
+    sta     musicMelodyNow
+    ldx     #AY_VOLUME_A
+    jmp     mbWrite             ; tail call
+done:
+    rts
+.endproc
+
+.proc   musicSetBass
+    cmp     musicBassNow
+    beq     done
+    sta     musicBassNow
+    ldx     #AY_VOLUME_C
+    jmp     mbWrite             ; tail call
+done:
+    rts
+.endproc
+
+.proc   musicTick
+
+    ldx     musicSong
+    bmi     off
+    bit     musicOff
+    bpl     on
+off:
+    rts
+on:
+    lda     musicDataLo,x
+    sta     tilePtr0            ; (otherwise only used by copyLevel)
+    lda     musicDataHi,x
+    sta     tilePtr1
+    lda     musicFrame
+    beq     melody
+    cmp     #1
+    bne     play
+    jsr     musicBassStep
+    jmp     play
+
+melody:
+    lda     musicStepsLeft
+    bne     step
+    lda     musicBar            ; past the last bar: loop, but the credits
+    cmp     musicBars,x         ;   play once, ending with the last names
+    bcc     newBar
+    cpx     #MUSIC_CREDITS
+    bne     :+
+    jmp     stopMusic           ; tail call
+:
+    lda     #0
+    sta     musicBar
+newBar:
+    jsr     musicNewBar
+step:
+    dec     musicStepsLeft
+    jsr     musicMelodyStep
+
+play:
+    lda     musicMelodyVolume
+    jsr     musicSetMelody
+    lda     musicBassVolume
+    jsr     musicSetBass
+
+    ldx     musicSong           ; fade
+    dec     musicMelodyWait
+    bne     bass
+    lda     musicMelodyDecay,x
+    sta     musicMelodyWait
+    lda     musicMelodyVolume
+    beq     bass
+    dec     musicMelodyVolume
+bass:
+    dec     musicBassWait
+    bne     next
+    lda     musicBassDecay,x
+    sta     musicBassWait
+    lda     musicBassVolume
+    beq     next
+    dec     musicBassVolume
+next:
+    ldx     musicFrame
+    inx
+    cpx     musicStepLen
+    bcc     :+
+    ldx     #0
+:
+    stx     musicFrame
+    rts
+
+.endproc
+
+; Start bar musicBar (X = song), and make the next one musicBar
+.proc   musicNewBar
+
+    ldy     musicBar
+    lda     (tilePtr0),y
+    sta     musicMelodyPos
+    tya
+    clc
+    adc     musicBars,x
+    tay
+    lda     (tilePtr0),y
+    sta     musicBassPos
+    lda     #0
+    sta     musicMelodyLeft
+    sta     musicBassLeft
+    lda     musicBarSteps,x
+    sta     musicStepsLeft
+    inc     musicBar
+
+    lda     musicFasterLeft     ; faster every musicFasterBars bars, down
+    bne     same                ;   to musicStepLast frames a step
+    lda     musicFasterBars,x
+    sta     musicFasterLeft
+    lda     musicStepLen
+    cmp     musicStepLast,x
+    beq     same
+    dec     musicStepLen
+same:
+    dec     musicFasterLeft
+    rts
+
+.endproc
+
+; The melody's part of a step: a new note, or a rest (an echo)
+.proc   musicMelodyStep
+
+    lda     musicMelodyLeft
+    bne     rest
+    ldy     musicMelodyPos
+    inc     musicMelodyPos
+    lda     (tilePtr0),y
+    jsr     musicSplit
+    sta     musicMelodyLeft
+    cpy     #MUSIC_TIE
+    beq     tied
+    lda     musicPeriodLo+MUSIC_MELODY_BASE,y
+    ldx     #AY_PERIOD_A_LO     ; (its high byte is always 0)
+    jsr     mbWrite
+    lda     #0
+    sta     musicEcho
+    lda     #MUSIC_MELODY_VOLUME
+    bne     set                 ; always
+rest:
+    dec     musicMelodyLeft
+tied:
+    ldx     musicSong
+    lda     musicEchoes,x
+    beq     fade
+    cmp     musicEcho           ; echoes so far
+    beq     silent
+    inc     musicEcho
+    lda     musicMelodyBase
+    sec
+    sbc     #MUSIC_ECHO_DROP
+    bcs     set
+    bcc     silent              ; always
+fade:
+    lda     musicMelodyBase
+    sec
+    sbc     #MUSIC_FADE_DROP
+    bcs     set
+silent:
+    lda     #0
+set:
+    sta     musicMelodyBase     ; the volume this step starts at
+    sta     musicMelodyVolume
+    ldx     musicSong
+    lda     musicMelodyDecay,x
+    sta     musicMelodyWait
+    rts
+
+.endproc
+
+; The bass's part of a step: a new note, or nothing (it just fades)
+.proc   musicBassStep
+
+    lda     musicBassLeft
+    bne     rest
+    ldy     musicBassPos
+    inc     musicBassPos
+    lda     (tilePtr0),y
+    jsr     musicSplit
+    sta     musicBassLeft
+    cpy     #MUSIC_TIE
+    beq     set
+    lda     musicPeriodHi+MUSIC_BASS_BASE,y
+    pha
+    lda     musicPeriodLo+MUSIC_BASS_BASE,y
+    ldx     #AY_PERIOD_C_LO
+    jsr     mbWrite
+    pla
+    ldx     #AY_PERIOD_C_HI
+    jsr     mbWrite
+    lda     #MUSIC_BASS_VOLUME
+    sta     musicBassVolume
+    bne     set                 ; always
+rest:
+    dec     musicBassLeft
+set:
+    ldx     musicSong
+    lda     musicBassDecay,x
+    sta     musicBassWait
+    rts
+
+.endproc
+
+; Note byte A: returns Y = its note, A = its steps after the first
+.proc   musicSplit
+    pha
+    and     #$1F
+    tay
+    pla
+    lsr
+    lsr
+    lsr
+    lsr
+    lsr
+    rts
+.endproc
+
+musicSong:          .byte   MUSIC_NONE
+musicOff:           .byte   0   ; bit 7: turned off (M), kept until reboot
+musicBar:           .byte   0   ; next bar
+musicStepsLeft:     .byte   0   ; steps left in this bar
+musicStepLen:       .byte   0   ; frames per step
+musicFrame:         .byte   0   ; frame of this step
+musicFasterLeft:    .byte   0   ; bars until the next speed up
+musicMelodyPos:     .byte   0   ; next note byte (offset in the song's data)
+musicMelodyLeft:    .byte   0   ; steps until it
+musicMelodyBase:    .byte   0   ; volume at the start of the step
+musicMelodyVolume:  .byte   0   ; volume wanted
+musicMelodyNow:     .byte   0   ; volume written to the chip (0: also what
+musicMelodyWait:    .byte   0   ;   the notes leave); frames to the next fade
+musicEcho:          .byte   0   ; echoes of this note so far
+musicBassPos:       .byte   0
+musicBassLeft:      .byte   0
+musicBassVolume:    .byte   0
+musicBassNow:       .byte   0
+musicBassWait:      .byte   0
+
+.include "music.asm"
+
+;-----------------------------------------------------------------------------
 ; readInput
 ;
 ; Copy inputState to inputPrev, then read the new held state
@@ -1133,7 +1466,8 @@ done:
 ;           the player gets stuck: a death with cause DEATH_KEY. Ignored
 ;           while the controls are locked
 ;   Esc     quit to ProDOS
-;   Any key but Esc starts over during the credits and the idle title scroll
+;   M       music off / on (only with a Mockingboard)
+;   Any other key but Esc starts over during the credits and the idle title scroll
 ;           (endingWait bit 6); only Return on the ending's title page
 ;   Space   skip to the next level: posts EVT_LEVEL_END (cheat, debug
 ;           build only)
@@ -1176,6 +1510,18 @@ done:
 
 newKey:
     bit     KBDSTRB             ; clear the strobe
+    cmp     #KEY_A | $20        ; a lowercase letter: make it uppercase
+    bcc     upper
+    cmp     #KEY_Z | $20 + 1
+    bcs     upper
+    and     #<~$20
+upper:
+    bit     mbFound             ; M: music off / on (without a Mockingboard
+    bpl     :+                  ;   it's just a key)
+    cmp     #KEY_M
+    bne     :+
+    jmp     toggleMusic         ; tail call
+:
     bit     endingWait          ; V = the credits or the idle title scroll:
     bvc     :+                  ;   any key but Esc starts over
     cmp     #KEY_ESC
@@ -1186,12 +1532,6 @@ startOver:
     sta     inputPrev           ;   already copied: copy it again, or it's
     rts                         ;   a new press and Nibble jumps
 :
-    cmp     #KEY_A | $20        ; a lowercase letter: make it uppercase
-    bcc     upper
-    cmp     #KEY_Z | $20 + 1
-    bcs     upper
-    and     #<~$20
-upper:
     cmp     #KEY_LEFT
     beq     left
     cmp     #KEY_A
@@ -1235,14 +1575,16 @@ notEsc:
 cheatBonus:                     ; only on the title page as played (not the
     lda     currentLevel        ;   ending or the idle credits roll) and
     cmp     #LEVEL_TITLE        ;   only once
-    bne     done
+    bne     noBonus
     bit     endingWait
-    bmi     done
+    bmi     noBonus
     bit     bonusUnlocked
-    bmi     done
+    bmi     noBonus
     lda     #$80
     sta     bonusUnlocked       ; kept until reboot, like a real ending
     jmp     bonusOpen           ; tail call
+noBonus:
+    rts
 .else
     rts
 .endif
@@ -3920,6 +4262,9 @@ blocked:
 .proc   startLevel
 
     sta     currentLevel
+    tax
+    lda     levelMusic,x        ; (goes on if it's the same song)
+    jsr     startMusic
     jsr     muteSound           ; before the load: it stops the frames
     lda     currentLevel
     jsr     copyLevel
@@ -4337,6 +4682,7 @@ done:
 .proc   playTune
     sta     tuneId
     sta     tuneStep
+    jsr     stopMusic
     bit     mbFound
     bmi     :+
     lda     #0
@@ -5961,6 +6307,8 @@ notTimer:
     cpx     #TUNE_BOSS
     bne     default
     jsr     unlockInput         ; intro over: the friend starts hopping
+    lda     #MUSIC_BOSS
+    jsr     startMusic
     ldx     #BOSS_FRIEND
     lda     #FRIEND_HOP
     sta     friendState,x
@@ -6088,6 +6436,7 @@ cheer:
     ldx     levelBgColor
     jsr     swapColorRect
     jsr     lockInput
+    jsr     stopMusic
     lda     #OBJ_DRIP           ; no more drips: an easy way back
     jsr     removeObjects
     lda     #SND_SWITCH         ; (replaces the bubble)
@@ -6403,6 +6752,8 @@ notSwitch:
     cpx     #TUNE_BOSS
     bne     :+
     jsr     unlockInput         ; intro song over: fight
+    lda     #MUSIC_BOSS
+    jsr     startMusic
     jmp     blueIdle            ; tail call
 :
     cpx     #TUNE_TITLE
@@ -6775,6 +7126,7 @@ explode:
     lda     bluePillars
     bne     done
     jsr     lockInput           ; the last one: outro
+    jsr     stopMusic
     lda     #0
     tay
     ldx     #BLUE_SCRIPT_TIMER
@@ -7186,7 +7538,9 @@ tuneEnd:
     bne     tuneDone
     lda     #0                  ; intro tune over: roll, controls back
     sta     ybWait
-    jmp     unlockInput         ; tail call
+    jsr     unlockInput
+    lda     #MUSIC_YELLOW_BOSS
+    jmp     startMusic          ; tail call
 tuneDone:
     rts
 notBoss:
@@ -7284,6 +7638,7 @@ done:
     lda     #SND_CRACK
     jsr     playSound
     jsr     lockInput           ; (already locked, in the hole)
+    jsr     stopMusic
     lda     #YB_CAGE_X
     sta     swapX
     lda     #YB_CAGE_Y
@@ -7858,6 +8213,8 @@ notRespawn:
     lda     #FRIEND_HOP         ; the friend starts hopping
     sta     friendState+PB_FRIEND
     jsr     unlockInput
+    lda     #MUSIC_BOSS
+    jsr     startMusic
     jmp     pbLightLower        ; tail call (and the idle chomps)
 :
     cpx     #TUNE_TITLE
@@ -8291,6 +8648,7 @@ done:
     jmp     pbLightLower        ; tail call
 beaten:
     jsr     lockInput           ; the outro: Nibble hangs in the air
+    jsr     stopMusic
     lda     #$80
     sta     playerHold
     ldx     #PB_FRIEND          ; the friend stops and lands
@@ -9453,7 +9811,8 @@ play:
 ;-----------------------------------------------------------------------------
 .proc quit
 
-    jsr         muteSound       ; a Mockingboard would play on
+    jsr         stopMusic       ; a Mockingboard would play on
+    jsr         muteSound
     sta         LOWSCR          ; page 1
     sta         TXTSET          ; text mode
     lda         machineType     ; IIgs: put back what initMachine changed
@@ -9982,6 +10341,36 @@ levelNext:
 .endrepeat                          ;   loads the next one itself)
     .byte   LEVEL_TITLE         ; the last credits level
 .assert * - levelNext = LEVEL_COUNT, error, "levelNext needs an entry per level"
+
+; Background music of each level (startLevel), indexed by level number. The
+; bosses start theirs with the fight
+levelMusic:
+    .byte   MUSIC_NONE          ; title
+    .byte   MUSIC_NONE          ; warp
+    .byte   MUSIC_BLUE          ; blue_1
+    .byte   MUSIC_PURPLE        ; purple_1
+    .byte   MUSIC_GREEN         ; green_1
+    .byte   MUSIC_GREEN         ; green_2
+    .byte   MUSIC_YELLOW        ; yellow_1
+    .byte   MUSIC_NONE          ; green_boss
+    .byte   MUSIC_BLUE          ; blue_2
+    .byte   MUSIC_BLUE          ; blue_3
+    .byte   MUSIC_NONE          ; blue_boss
+    .byte   MUSIC_PURPLE        ; purple_2
+    .byte   MUSIC_NONE          ; yellow_boss
+    .byte   MUSIC_GREEN         ; green_3
+    .byte   MUSIC_NONE          ; purple_boss
+    .byte   MUSIC_PURPLE        ; purple_3
+    .byte   MUSIC_BONUS         ; puzzle_3
+    .byte   MUSIC_YELLOW        ; yellow_3
+    .byte   MUSIC_BONUS         ; puzzle_final
+    .byte   MUSIC_YELLOW        ; yellow_2
+    .byte   MUSIC_BONUS         ; puzzle_1
+    .byte   MUSIC_BONUS         ; puzzle_2
+.repeat CREDITS_COUNT
+    .byte   MUSIC_CREDITS       ; credits
+.endrepeat
+.assert * - levelMusic = LEVEL_COUNT, error, "levelMusic needs an entry per level"
 
 ; Bad Disk's column in each credits level, $FF = not there. He may be partly off
 ; the left (a column of 121..127); not off the right, which would look the

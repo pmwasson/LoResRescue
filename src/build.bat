@@ -51,6 +51,9 @@ python3 ..\scripts\imageConvert.py --rect 0 0 64 8 --label yellowBoulder ..\imag
 cl65 -I ..\src --asm-include-dir ..\build -t apple2 ..\src\levels.asm -o levels.bin -C ..\src\levels.cfg || exit
 python3 ..\scripts\packLevels.py levels.bin >  ..\build\levelsPacked.asm  || exit
 
+:: Background music
+python3 ..\scripts\musicConvert.py ..\music\themes.txt >  ..\build\music.asm  || exit
+
 :: Lo-Res Rescue
 ca65 -I ..\src -I ..\build -t apple2 ..\src\game.asm -l game.dis -o ..\build\game.o || exit
 cl65 -g -I ..\src --asm-include-dir ..\build -t apple2 -u __EXEHDR__ ..\src\game.asm apple2.lib  -o loresrescue.apple2 -C ..\src\start2000.cfg -Ln loresrescue.lbl || exit

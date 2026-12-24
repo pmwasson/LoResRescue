@@ -175,6 +175,7 @@ KEY_C           = $C3
 KEY_D           = $C4
 KEY_E           = $C5
 KEY_F           = $C6
+KEY_M           = $CD
 KEY_R           = $D2
 KEY_U           = $D5
 KEY_Z           = $DA
