@@ -1400,6 +1400,14 @@ enables:
   intro, FAQ "How well does it run on an Apple II or II+?", release
   notes) and the 1.0 Facebook post. Direct disk link:
   `releases/download/v1.1/loresrescue.dsk`.
+- **Released v1.2** (2026-12-24): Mockingboard sound and background music,
+  the M key, any key skips the credits, the restart jump fix. Tag, `main` and
+  the `release` branch on 417c164, the disk attached (all three links
+  checked byte identical to the committed disk). Notes in 1.1's layout; they
+  and the README don't mention the ending, credits or bonus world (the
+  credits skip is the "title page demo"). Played by the author in AppleWin
+  (Mockingboard C and Phasor); not on a real sound card. The lasermego page
+  is the author's to update.
 - **Remaining game:** the yellow world is done (2026-12-12). Left: the
   author's purple_3 (in progress; chained after purple_2, handler
   `flipEvents` like puzzle_1: its switch (11,6) opens the medium blue
