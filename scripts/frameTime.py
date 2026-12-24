@@ -220,8 +220,9 @@ def main():
             while stack and stack[-1][2] < cpu.sp:
                 stack.pop()
             latency = 0
-            if m.peek('soundTicks'):            # a soundStep: its delay loop + the check
-                latency = (m.peek('soundPitch') or 256) * 5 + SOUND_STEP_EXTRA
+            voice = 'sound' if m.peek('soundTicks') else 'note'     # (as waitVBL picks it)
+            if m.peek(voice + 'Ticks'):         # a soundStep: its delay loop + the check
+                latency = (m.peek(voice + 'Pitch') or 256) * 5 + SOUND_STEP_EXTRA
             budget = FRAME_CYCLES - latency
             mark = cpu.cycles
             resume = cpu.pc

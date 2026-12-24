@@ -1183,10 +1183,40 @@ platforms; tested).
 
 ## Sound
 
-One sound at a time. `soundStep` runs in `waitVBL`'s wait loops (delay
-`soundPitch×5` cycles, toggle speaker); `soundTick` once per frame applies
-the slide. `playSound` replaces, `playSoundIfIdle` only plays if silent or
-the same sound. Keep pitch ≤ ~200 so VBL latency stays low.
+Two voices, one heard at a time (2026-12-24, step 1 of the author's sound
+upgrade): effects (`soundId/Ticks/Pitch/Slide`) and notes (`noteTicks`,
+`notePitch`: `playNote`, tunes). An effect covers the note, which keeps
+time and is heard again after it. `waitVBL` picks the voice once a frame
+(`stepTicks/stepPitch`); `soundStep` runs in its wait loops (delay
+`stepPitch×5` cycles, toggle speaker); `soundTick` once per frame applies
+the slide and counts both down. `playSound` replaces the effect,
+`playSoundIfIdle` only plays if silent (no note either) or the same sound.
+`playTune` stops the effect playing (its first note is heard); `startLevel`
+stops the note, not the effect (the level sound). Checked in the 6502
+emulator by timing the speaker toggles: effects and tunes the same as
+before when they don't overlap. Planned next, each to be agreed first:
+background music
+(Mockingboard only: the speaker has too few cycles left a frame).
+
+**Mockingboard** (2026-12-24, step 2): `detectMockingboard` (from `main`)
+looks for a 6522 whose timer 1 counts 8 in 8 cycles, 8 times running, in
+slots 4, 5, 7, 6, 2, 1 (not 3; not on a IIc), and sets `mbFound` bit 7 and
+`mbPtr0/1` ($FC/$FD = `$Cn00`, in use for the whole game). With one, it
+plays everything and the speaker is silent (effects on the speaker were
+tried first: much louder than the notes, and the balance can't be set, so
+the author dropped that split): notes on tone channel A, effects on B, both
+chips alike, volumes `MB_NOTE_VOLUME` / `MB_EFFECT_VOLUME`. They overlap:
+`playSoundIfIdle` ignores the note and `playTune` doesn't stop the effect.
+No interrupts: `mbWrite` (X = AY register, A = value, ~120 cycles) runs
+when a note starts or ends, and `mbEffect` (once a frame, from `waitVBL`)
+writes channel B's period and volume when they change. The chip plays until
+told to stop: `muteSound` runs before the level load in `startLevel` and
+in `quit`. AY period = 5 x pitch / 8 + 4. Without a
+board the sound is as in step 1. Tested in the 6502 emulator with a
+simulated board (scratch copy of emu6502.py passing $C100-$C7FF to
+`io_read` / `io_write`: the repo's stops at $C0FF).
+
+Keep pitch ≤ ~200 so VBL latency stays low.
 
 ```
 ;   jump land ride crack crumble death checkpoint bump level drip pew switch hop bubble clunk clink click
@@ -1201,8 +1231,8 @@ soundTicksTable: 10,4,2,4,12,16,16,3,20,3,6,36,5,4,6,3,2
   unless asked.
 - Ride only ticks when platforms actually move. Drip/objectSound play only
   if the object is on screen; pew plays if any part of the path is.
-- `playNote` (A = pitch, X = ticks, no slide, `soundId` = `SND_NOTE` $FF)
-  plays a plain tone. pitch ≈ (1020484 / (2 × Hz) − 30) / 5; pitch ≤ ~200
+- `playNote` (A = pitch, X = ticks, no slide; its `EVT_SOUND_END` has X =
+  `SND_NOTE` $FF) plays a plain tone. pitch ≈ (1020484 / (2 × Hz) − 30) / 5; pitch ≤ ~200
   means the lowest note is ~B4.
 - **Tunes:** `playTune` (A = `TUNE_*` = index of the first note in the
   shared `tunePitch` / `tuneTicks` tables; each tune ends with a 0 length).
@@ -1210,8 +1240,8 @@ soundTicksTable: 10,4,2,4,12,16,16,3,20,3,6,36,5,4,6,3,2
   length, the next starts after length + `TUNE_GAP`=4.
   `defaultEventHandler` advances it (`tuneTimer`), so level handlers just
   pass `EVT_TIMER` on; `EVT_TUNE_END` (X = `TUNE_*`) at the end
-  (`tunePlaying` guards against a stray timer 0). A sound effect cuts a
-  note but the tune keeps time; `startLevel` stops it. Add a tune: append
+  (`tunePlaying` guards against a stray timer 0). A sound effect covers
+  the tune, which keeps time; `startLevel` stops it. Add a tune: append
   notes + a 0 to both tables, `TUNE_X` = index of its first note.
 - Tunes so far: `TUNE_TITLE` = 0, `TUNE_BOSS` = 5 (index of first note).
 - **Title tune:** `TUNE_TITLE` = C5 E5 G5 C6 (189,149,124,92 /

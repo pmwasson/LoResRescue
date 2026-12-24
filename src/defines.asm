@@ -42,6 +42,8 @@ screenPtr1      :=  $1c
 screenBank      :=  $1d     ; IIgs build: bank of [screenPtr0],y ($E0)
 mapPtr0         :=  $ce
 mapPtr1         :=  $cf
+mbPtr0          :=  $fc     ; Mockingboard: $Cn00 (kept for the whole game)
+mbPtr1          :=  $fd
 stringPtr0      :=  $fe
 stringPtr1      :=  $ff
 
@@ -67,8 +69,6 @@ temp2ZP 		:=  $19
 ; following are available to use
 ;               :=  $1a
 ;               :=  $ec
-;               :=  $fc
-;               :=  $fd
 
 
 

@@ -68,6 +68,7 @@ screenSiteCount .set 0
     jsr     initMachine
     jsr     detectJoystick
     jsr     checkMachine        ; II / II+: a warning, or quits (no joystick)
+    jsr     detectMockingboard  ; found: it plays all the sound
 
     jsr     gameStart
 
@@ -428,7 +429,8 @@ done:
 ;   IIc:  RDVBLBAR bit 7 is set by the VBL interrupt and cleared by
 ;         reading PTRIG ($C070), which drawScreen1/2 do every frame
 ;         when they start the paddle timer
-; Plays the current sound while waiting (soundStep), then advances it
+; Plays the current sound while waiting (soundStep): the sound effect, or
+; the note if there is none (picked here, once a frame). Then advances both
 ; one tick (soundTick)
 ;-----------------------------------------------------------------------------
 
@@ -437,6 +439,21 @@ done:
 .if ::DEBUG
     jsr     checkFrameTime
 .endif
+    bit     mbFound
+    bpl     speaker
+    jsr     mbEffect            ; the Mockingboard plays everything:
+    ldx     #0                  ;   the speaker is silent
+    beq     picked              ; always
+speaker:
+    lda     soundPitch          ; this frame's voice: the effect wins
+    ldx     soundTicks
+    bne     picked
+    lda     notePitch
+    ldx     noteTicks
+picked:
+    sta     stepPitch
+    stx     stepTicks
+
     lda     machineType
     beq     iie
     cmp     #MACHINE_IIGS
@@ -479,12 +496,12 @@ iiPlus:
     sta     iiPlusWaitHi
 iiPlusLoop:
     jsr     soundStep           ; silent ~19 cycles, playing ~25 + 5 x pitch
-    lda     soundTicks
+    lda     stepTicks
     bne     iiPlusPlaying
     lda     #IIPLUS_SILENT_COST
     bne     iiPlusCount         ; always
 iiPlusPlaying:
-    lda     soundPitch
+    lda     stepPitch
     clc
     adc     #IIPLUS_PLAY_COST
     bcc     iiPlusCount
@@ -594,15 +611,21 @@ spillFlash:     .byte   0       ; frames left to flash the spill pixel
 ;-----------------------------------------------------------------------------
 ; Sound
 ;
-; One sound plays at a time, in the spare time at the end of each frame:
+; Two voices, each with its own state: sound effects (playSound: soundId /
+; Ticks / Pitch / Slide) and notes (playNote and the tunes: noteTicks /
+; notePitch). Only one is heard at a time: an effect covers the note, which
+; keeps time underneath and is heard again when the effect ends.
+; With a Mockingboard (detectMockingboard) it plays both, each on its own
+; tone channel, and the speaker is silent.
+; They play in the spare time at the end of each frame:
 ; waitVBL calls soundStep in its wait loop (delay half a period, toggle
 ; the speaker) so sound never costs a frame. The tone is gated at 60Hz,
 ; which gives it a buzzy 8 bit sound.
 ;
 ; Each sound is a start pitch, a slide added to the pitch every tick and
 ; a length in ticks (soundPitchTable / soundSlideTable / soundTicksTable).
-; playSound replaces whatever is playing; playSoundIfIdle only starts if
-; nothing else is playing (for sounds restarted every tick, like riding).
+; playSound replaces the effect playing; playSoundIfIdle only starts if
+; nothing else is playing, notes included (for sounds restarted every tick, like riding).
 ;
 ; Pitch is a delay count: half period = ~5 * pitch + 30 cycles. Keep it
 ; <= ~200 so waitVBL notices vertical blank quickly enough.
@@ -625,12 +648,12 @@ SND_BUBBLE          = 13
 SND_CLUNK           = 14
 SND_CLINK           = 15
 SND_CLICK           = 16
-SND_NOTE           = $FF       ; soundId while a playNote note plays (no table row)
+SND_NOTE            = $FF       ; EVT_SOUND_END's X for a playNote note (no table row)
 
 ;-----------------------------------------------------------------------------
 ; playSound
 ;
-; Start sound A, replacing the current one
+; Start sound effect A, replacing the current one (a note plays on under it)
 ; Clobbers A and X
 ;-----------------------------------------------------------------------------
 
@@ -651,20 +674,61 @@ SND_NOTE           = $FF       ; soundId while a playNote note plays (no table r
 ;-----------------------------------------------------------------------------
 ; playNote
 ;
-; Start a plain tone (no slide), replacing the current sound:
+; Start a plain tone (no slide), replacing the current note:
 ; A = pitch (delay count, see above), X = length in ticks.
-; soundId becomes SND_NOTE (its EVT_SOUND_END has X = SND_NOTE)
-; Clobbers A
+; Its EVT_SOUND_END has X = SND_NOTE. On the speaker a sound effect covers it
+; Clobbers A, X and Y
 ;-----------------------------------------------------------------------------
 
 .proc   playNote
 
-    sta     soundPitch
-    stx     soundTicks
+    sta     notePitch
+    stx     noteTicks
+    bit     mbFound
+    bpl     done
+    jmp     mbNoteOn            ; tail call
+done:
+    rts
+
+.endproc
+
+;-----------------------------------------------------------------------------
+; stopNote
+;
+; Silence the note playing, if any (no EVT_SOUND_END)
+; Clobbers A, X and Y
+;-----------------------------------------------------------------------------
+
+.proc   stopNote
+
     lda     #0
-    sta     soundSlide
-    lda     #SND_NOTE
-    sta     soundId
+    sta     noteTicks
+    bit     mbFound
+    bpl     done
+    jmp     mbNoteOff           ; tail call
+done:
+    rts
+
+.endproc
+
+;-----------------------------------------------------------------------------
+; muteSound
+;
+; Stop the note and silence the effect. A Mockingboard plays until told to
+; stop, so call this before anything that stops the frames for a while (a
+; level load) or for good (quit). An effect with time left (the level
+; sound) goes on at the next waitVBL
+; Clobbers A, X and Y
+;-----------------------------------------------------------------------------
+
+.proc   muteSound
+
+    jsr     stopNote
+    bit     mbFound
+    bpl     done
+    lda     #0
+    jmp     mbSetEffectVolume   ; tail call
+done:
     rts
 
 .endproc
@@ -672,17 +736,23 @@ SND_NOTE           = $FF       ; soundId while a playNote note plays (no table r
 ;-----------------------------------------------------------------------------
 ; playSoundIfIdle
 ;
-; Start (or restart) sound A only if nothing is playing or sound A is
-; already playing
+; Start (or restart) sound A only if nothing is playing (no effect and no
+; note, unless a Mockingboard plays the notes) or sound A is already playing
 ; Clobbers A and X
 ;-----------------------------------------------------------------------------
 
 .proc   playSoundIfIdle
 
     ldx     soundTicks
-    beq     playSound           ; nothing playing
+    beq     noEffect
     cmp     soundId
     beq     playSound           ; restart the same sound
+    rts
+noEffect:
+    bit     mbFound
+    bmi     playSound           ; notes have their own channel
+    ldx     noteTicks
+    beq     playSound           ; nothing playing
     rts
 
 .endproc
@@ -691,15 +761,16 @@ SND_NOTE           = $FF       ; soundId while a playNote note plays (no table r
 ; soundStep
 ;
 ; If a sound is playing, wait half a period then toggle the speaker
-; Called repeatedly from the waitVBL loops
+; Called repeatedly from the waitVBL loops, which pick what to play
+; (stepTicks / stepPitch)
 ; Clobbers A and X
 ;-----------------------------------------------------------------------------
 
 .proc   soundStep
 
-    lda     soundTicks
+    lda     stepTicks
     beq     done                ; silent
-    ldx     soundPitch
+    ldx     stepPitch
 delay:
     dex                         ; 5 cycles per count
     bne     delay
@@ -712,24 +783,268 @@ done:
 ;-----------------------------------------------------------------------------
 ; soundTick
 ;
-; Once per frame: slide the current sound's pitch and count it down.
-; When it runs out, post EVT_SOUND_END (X = its SND_*). A sound replaced
-; by playSound doesn't post one. Clobbers A, X
+; Once per frame: slide the effect's pitch and count it down, and count
+; down the note (heard or not). When one runs out, post EVT_SOUND_END (X =
+; its SND_*, SND_NOTE for the note). A sound replaced by playSound or
+; playNote doesn't post one. Clobbers A, X, Y
 ;-----------------------------------------------------------------------------
 
 .proc   soundTick
 
     lda     soundTicks
-    beq     done
+    beq     note
     lda     soundPitch
     clc
     adc     soundSlide
     sta     soundPitch
     dec     soundTicks
-    bne     done
+    bne     note
     ldx     soundId
     lda     #EVT_SOUND_END
+    jsr     postEvent
+note:
+    lda     noteTicks
+    beq     done
+    dec     noteTicks
+    bne     done
+    jsr     stopNote
+    ldx     #SND_NOTE
+    lda     #EVT_SOUND_END
     jmp     postEvent           ; tail call
+done:
+    rts
+
+.endproc
+
+;-----------------------------------------------------------------------------
+; Mockingboard
+;
+; Two 6522s (at $Cn00 and $Cn80), each driving an AY-3-8910 sound chip: port
+; A is the AY's data, port B its control lines. The first is wired to the
+; left output and the second to the right, so every write goes to both (on
+; a board with one chip the second write does nothing). Notes use tone
+; channel A, effects channel B. No interrupts: the game writes the
+; registers when a note starts and ends, and once a frame for an effect.
+;-----------------------------------------------------------------------------
+
+MB_PORT_B           = $00       ; 6522 registers (+$80: the second 6522)
+MB_PORT_A           = $01
+MB_DDR_B            = $02
+MB_DDR_A            = $03
+MB_TIMER1           = $04       ; timer 1 low byte: counts down every cycle
+
+MB_AY_RESET         = 0         ; port B: AY control
+MB_AY_INACTIVE      = 4
+MB_AY_WRITE         = 6
+MB_AY_LATCH         = 7         ; port A = register number
+
+AY_PERIOD_A_LO      = 0         ; AY registers
+AY_PERIOD_A_HI      = 1
+AY_PERIOD_B_LO      = 2         ; (the high bytes stay 0)
+AY_MIXER            = 7         ; 0 bits turn on: tone A B C, noise A B C
+AY_VOLUME_A         = 8
+AY_VOLUME_B         = 9
+
+MB_NOTE_VOLUME      = 15        ; 0..15: the balance of notes and effects
+MB_EFFECT_VOLUME    = 15
+MB_TRIES            = 8         ; timer readings that must all be right
+
+;-----------------------------------------------------------------------------
+; detectMockingboard
+;
+; Look for a 6522 in each slot: its timer 1 counts down every cycle, so two
+; readings 8 cycles apart differ by 8. If found, set mbFound and mbPtr and
+; set up both chips, silent. Call once at startup, after initMachine (a
+; IIgs must be at 1MHz). A IIc has no slots; slot 3 is the 80 column
+; firmware
+;-----------------------------------------------------------------------------
+
+.proc   detectMockingboard
+
+    lda     machineType
+    cmp     #MACHINE_IIC
+    beq     done
+    lda     #0
+    sta     mbPtr0
+    ldx     #MB_SLOT_COUNT-1
+    ldy     #MB_TIMER1
+slot:
+    lda     mbSlots,x
+    sta     mbPtr1
+    lda     #MB_TRIES
+    sta     temp2ZP
+try:
+    lda     (mbPtr0),y
+    sta     tempZP              ; 3 cycles
+    lda     (mbPtr0),y          ; + 5 = 8 cycles later
+    sec
+    sbc     tempZP
+    cmp     #<-8
+    bne     next
+    dec     temp2ZP
+    bne     try
+
+    lda     #$80                ; found
+    sta     mbFound
+    ldy     #$80                ; the second 6522, then the first
+chip:
+    tya
+    pha
+    ora     #MB_DDR_A
+    tay
+    lda     #$FF                ; port A: all outputs
+    sta     (mbPtr0),y
+    dey                         ; MB_DDR_B
+    lda     #$07                ; port B: the 3 control lines
+    sta     (mbPtr0),y
+    pla
+    tay                         ; MB_PORT_B
+    lda     #MB_AY_RESET        ; every register 0: volumes off
+    sta     (mbPtr0),y
+    lda     #MB_AY_INACTIVE
+    sta     (mbPtr0),y
+    tya
+    eor     #$80
+    tay
+    beq     chip
+
+    ldx     #AY_MIXER
+    lda     #%00111100          ; tones A and B
+    jmp     mbWrite             ; tail call
+
+next:
+    dex
+    bpl     slot
+done:
+    rts
+
+.endproc
+
+mbSlots:        .byte   $C1, $C2, $C6, $C7, $C5, $C4    ; tried last to first
+MB_SLOT_COUNT = * - mbSlots
+.assert MB_DDR_B = MB_DDR_A - 1 && MB_PORT_B = 0 && MB_PORT_A = 1, error, "detectMockingboard / mbWrite count on the 6522 register order"
+
+;-----------------------------------------------------------------------------
+; mbWrite
+;
+; AY register X = A, on both chips (~120 cycles)
+; Clobbers A and Y
+;-----------------------------------------------------------------------------
+
+.proc   mbWrite
+
+    sta     mbValue
+    ldy     #$80                ; the second 6522, then the first
+chip:
+    iny                         ; port A
+    txa
+    sta     (mbPtr0),y          ; register number
+    dey                         ; port B
+    lda     #MB_AY_LATCH
+    sta     (mbPtr0),y
+    lda     #MB_AY_INACTIVE
+    sta     (mbPtr0),y
+    iny
+    lda     mbValue
+    sta     (mbPtr0),y          ; value
+    dey
+    lda     #MB_AY_WRITE
+    sta     (mbPtr0),y
+    lda     #MB_AY_INACTIVE
+    sta     (mbPtr0),y
+    tya
+    eor     #$80
+    tay
+    beq     chip
+    rts
+
+.endproc
+
+;-----------------------------------------------------------------------------
+; mbPeriod
+;
+; A = the AY tone period for pitch A (a speaker delay count). The speaker's
+; period is 10 x pitch + 64 cycles and the AY's 16 x its period register,
+; so register = 5 x pitch / 8 + 4 (at most 163: the high byte stays 0)
+;-----------------------------------------------------------------------------
+
+.proc   mbPeriod
+
+    pha                         ; pitch / 2 + pitch / 8 + 4
+    lsr
+    lsr
+    lsr
+    sta     mbValue
+    pla
+    lsr                         ; carry = the half lost: round up
+    adc     mbValue
+    adc     #4
+    rts
+
+.endproc
+
+;-----------------------------------------------------------------------------
+; mbNoteOn / mbNoteOff
+;
+; Play notePitch on tone channel A, or silence it
+; Clobber A, X and Y
+;-----------------------------------------------------------------------------
+
+.proc   mbNoteOn
+
+    lda     notePitch
+    jsr     mbPeriod
+    ldx     #AY_PERIOD_A_LO
+    jsr     mbWrite
+    lda     #MB_NOTE_VOLUME
+    bne     mbSetVolume         ; always
+
+.endproc
+
+.proc   mbNoteOff
+    lda     #0
+    ; fall through
+.endproc
+
+.proc   mbSetVolume
+    ldx     #AY_VOLUME_A
+    jmp     mbWrite             ; tail call
+.endproc
+
+;-----------------------------------------------------------------------------
+; mbEffect
+;
+; Once per frame (waitVBL): make tone channel B follow the sound effect
+; (soundPitch while soundTicks > 0). Writes only what changed: nothing
+; while silent, usually just the period during a slide
+; mbSetEffectVolume: set the effect's volume to A
+; Clobber A, X and Y
+;-----------------------------------------------------------------------------
+
+.proc   mbEffect
+
+    lda     soundTicks
+    beq     mbSetEffectVolume   ; no effect: volume 0
+    lda     soundPitch
+    jsr     mbPeriod
+    cmp     mbEffectPeriod
+    beq     on
+    sta     mbEffectPeriod
+    ldx     #AY_PERIOD_B_LO
+    jsr     mbWrite
+on:
+    lda     #MB_EFFECT_VOLUME
+    ; fall through
+
+.endproc
+
+.proc   mbSetEffectVolume
+
+    cmp     mbEffectVolume
+    beq     done
+    sta     mbEffectVolume
+    ldx     #AY_VOLUME_B
+    jmp     mbWrite             ; tail call
 done:
     rts
 
@@ -3605,6 +3920,8 @@ blocked:
 .proc   startLevel
 
     sta     currentLevel
+    jsr     muteSound           ; before the load: it stops the frames
+    lda     currentLevel
     jsr     copyLevel
 
     lda     #0                  ; empty the queue, stop the timers
@@ -4011,13 +4328,20 @@ done:
 ; tuneTimer plays the next note: defaultEventHandler calls it for
 ; EVT_TIMER with X = TUNE_TIMER, so a level handler only has to pass that
 ; event on. While a tune plays, TUNE_TIMER is in use: level timers should
-; start at 1. A sound effect cuts a note short but the tune keeps time.
+; start at 1. A sound effect covers the tune, which keeps time and is heard
+; again after it; starting a tune stops the effect playing, so its first
+; note is heard (with a Mockingboard both are heard: nothing is stopped).
 ; startLevel stops any tune (it stops the timers and clears tunePlaying)
 ;-----------------------------------------------------------------------------
 
 .proc   playTune
     sta     tuneId
     sta     tuneStep
+    bit     mbFound
+    bmi     :+
+    lda     #0
+    sta     soundTicks          ; stop any effect: the first note is heard
+:
     lda     #$80
     sta     tunePlaying
     ; fall through
@@ -9129,6 +9453,7 @@ play:
 ;-----------------------------------------------------------------------------
 .proc quit
 
+    jsr         muteSound       ; a Mockingboard would play on
     sta         LOWSCR          ; page 1
     sta         TXTSET          ; text mode
     lda         machineType     ; IIgs: put back what initMachine changed
@@ -9245,6 +9570,14 @@ soundId:        .byte   0       ; SND_* playing (valid while soundTicks > 0)
 soundTicks:     .byte   0       ; ticks left, 0 = silent
 soundPitch:     .byte   0       ; delay count (half period ~5 * n + 30 cycles)
 soundSlide:     .byte   0       ; added to soundPitch every tick (signed)
+noteTicks:      .byte   0       ; the note (playNote): ticks left, 0 = silent
+notePitch:      .byte   0       ; its delay count
+mbFound:        .byte   0       ; bit 7: a Mockingboard plays the sound
+mbEffectPeriod: .byte   0       ; the effect channel's period and volume now
+mbEffectVolume: .byte   0       ;   (0 after the reset)
+mbValue:        .byte   0       ; value to write (mbWrite), scratch
+stepTicks:      .byte   0       ; what soundStep plays this frame (waitVBL):
+stepPitch:      .byte   0       ;   0 = silent; its delay count
 
 ; Sound tables, indexed by SND_*
 ;                       jump    land    ride    crack   crumble death   checkpoint  bump    level   drip    pew     switch  hop     bubble  clunk   clink   click
