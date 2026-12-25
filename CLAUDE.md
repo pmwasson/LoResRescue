@@ -1410,6 +1410,26 @@ enables:
   (Mockingboard C and Phasor); not on a real sound card. The author
   switched the lasermego page to the permanent links; its text is theirs to
   update.
+- **IIgs sound chip** (discussed 2026-12-24, not started; a possible v1.3,
+  only when the author asks): play the Mockingboard's sound and music on the
+  Ensoniq that every IIgs has. Plan (details from memory: check the
+  Ensoniq / Sound GLU documentation first):
+  - Same songs, `musicTick` and `mbEffect`; only the pitch and volume
+    writes (`mbWrite`) get a IIgs version, through the Sound GLU
+    (`$C03C`-`$C03F`), no interrupts. One oscillator each for melody, bass
+    and effects. Used on any IIgs unless a Mockingboard is found.
+  - Waveform: one 256 byte cycle made by code at startup in the chip's own
+    64K, shared by the three: a square wave (`$C0` / `$40` around `$80`; a
+    `$00` byte stops the oscillator). First match the Mockingboard, then try
+    others by ear (e.g. a triangle bass, noise for crumbles).
+  - Catches: the chip wants a frequency, the data has periods (a table
+    built at startup in free memory, e.g. `$0C00`); its volume scale
+    differs (a small table, so fades and echoes match); keep the Control
+    Panel's volume; silence it in `quit`; the IIgs effects move off the
+    speaker.
+  - Guess: 300-450 bytes of the ~2,450 free, frame time like the
+    Mockingboard's. The emulator scripts don't have this chip: test in
+    Crossrunner and on the author's ROM 01 IIgs.
 - **Remaining game:** the yellow world is done (2026-12-12). Left: the
   author's purple_3 (in progress; chained after purple_2, handler
   `flipEvents` like puzzle_1: its switch (11,6) opens the medium blue
