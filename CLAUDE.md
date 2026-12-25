@@ -1386,8 +1386,9 @@ enables:
   that disk on a real IIe and a ROM 01 IIgs. The README's download links
   go to `releases/latest/download/loresrescue.dsk`; its browser (Apple2TS)
   links used the tag until 2026-12-22, now the `release` branch (see Making
-  a release); the lasermego page's links still used the tag
-  (`raw/refs/tags/vX.Y/...`) then: the author's to switch. A fix is
+  a release), and so does the lasermego page (its download link is the
+  `releases/latest` one; checked 2026-12-24): no links to edit at a
+  release. A fix is
   1.0.1 and so on.
 - **Released v1.1** (2026-12-21): limited II / II+ support (see Engine
   design), a minor version since it adds machines. Commit 4e5b998 has
@@ -1406,8 +1407,9 @@ enables:
   checked byte identical to the committed disk). Notes in 1.1's layout; they
   and the README don't mention the ending, credits or bonus world (the
   credits skip is the "title page demo"). Played by the author in AppleWin
-  (Mockingboard C and Phasor); not on a real sound card. The lasermego page
-  is the author's to update.
+  (Mockingboard C and Phasor); not on a real sound card. The author
+  switched the lasermego page to the permanent links; its text is theirs to
+  update.
 - **Remaining game:** the yellow world is done (2026-12-12). Left: the
   author's purple_3 (in progress; chained after purple_2, handler
   `flipEvents` like puzzle_1: its switch (11,6) opens the medium blue
