@@ -95,9 +95,10 @@ If the names sound familiar, you've probably typed them into Applesoft BASIC.
 - **Sound and music** on the Apple's one-bit speaker: sound effects for
   jumps, landings, cracks, drips, shots, checkpoints, bubbling slime and
   more, plus short tunes, all played without slowing the game.
-- **Background music with a Mockingboard** (from version 1.2): each world
-  and the boss fights get their own music, with the sound effects playing
-  over it. The card is found automatically.
+- **Background music** on any IIgs (from version 1.3), or with a
+  Mockingboard (from version 1.2): each world and the boss fights get their
+  own music, with the sound effects playing over it. A IIgs needs no extra
+  card, and a Mockingboard is found automatically.
 - **Joystick or keyboard:** the joystick is detected automatically, and the
   arrow keys (or A and D) work on a IIe or newer.
 
@@ -125,9 +126,10 @@ the level or to the last checkpoint you touched. Lives are unlimited.
 - One 5.25" floppy drive, or any ProDOS-compatible storage
 - Joystick recommended (the keyboard works too; joystick required on a
   II/II+)
-- Optional: a **Mockingboard** or **Phasor** sound card, in any slot but 3,
-  for background music (from version 1.2). On a IIgs, set its slot to "Your
-  Card" in the Control Panel. Not supported on a IIc
+- For background music: a **IIgs** plays it on its own sound chip (from
+  version 1.3). A IIe needs a **Mockingboard** or **Phasor** sound card, in
+  any slot but 3 (from version 1.2). A IIgs can use the card too, if its slot
+  is set to "Your Card" in the Control Panel. No music on a IIc
 - **Apple II and II+: limited support** (from version 1.1). These machines
   have no vertical blank (VBL) status flag and can't tell when a key is
   held down, so the game shows a warning first and then plays with:
@@ -142,7 +144,7 @@ the level or to the last checkpoint you touched. Lives are unlimited.
 | Move | Left / right | ← / → arrow keys, or A / D |
 | Jump (hold for higher) | Either button | Open-Apple or Solid-Apple (Option on a IIgs) |
 | Respawn (if you get stuck) | | Return |
-| Music off / on (with a Mockingboard) | | M |
+| Music off / on (IIgs or Mockingboard) | | M |
 | Quit to ProDOS | | Esc |
 
 The controls pause while a scene plays.
@@ -171,7 +173,8 @@ example:
   `Applewin -d1 loresrescue.dsk`. For the background music, choose a
   Mockingboard for slot 4 in the configuration's Slots tab.
 - **[Crossrunner](https://www.crossrunner.gs/)** (Windows, Apple IIgs):
-  boot `loresrescue.dsk` (the same disk).
+  boot `loresrescue.dsk` (the same disk). The background music plays with
+  no setup.
 - **Others:** [MAME](https://www.mamedev.org/),
   [Virtual ][](https://www.virtualii.com/) (macOS) and online emulators
   such as [Apple2js](https://www.scullinsteel.com/apple2/).
@@ -219,6 +222,11 @@ For Apple II programmers, a few of the tricks inside:
   timer twice, 8 cycles apart, and checking that it counted 8. The game
   then updates the sound chip once a frame, writing only the registers that
   changed: melody and bass on two channels, sound effects on the third.
+- **The IIgs sound chip as a Mockingboard:** on a IIgs the game swaps the
+  routine that writes to the card for one that plays the same notes and
+  volumes on the IIgs's Ensoniq chip, using one 256-byte square wave. The
+  music code doesn't know the difference. It follows the Control Panel's
+  volume, even when you change it while playing.
 - **One disk for every machine:** the original (ROM 01) Apple IIgs can't
   show lo-res page 2 the usual way, so on any IIgs the game patches
   itself at startup to draw that page straight into the IIgs video memory

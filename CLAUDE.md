@@ -1447,12 +1447,12 @@ enables:
   (Mockingboard C and Phasor); not on a real sound card. The author
   switched the lasermego page to the permanent links; its text is theirs to
   update.
-- **IIgs sound chip** (2026-12-24, in the code, for a v1.3; see Sound):
-  the author played it in Crossrunner ROM 01 ("the music sounds great").
-  Tested by the author on the real ROM 01 IIgs (2026-12-24): everything
-  worked, loudness, quitting and restarting included. Left: the README (it says the music needs a
-  Mockingboard) and the release. Later, by ear if wanted: other waves
-  (a triangle bass, noise for crumbles).
+- **Released v1.3** (2026-12-24): sound and music on the IIgs's own sound
+  chip (see Sound). The disk is the one the author tested on the real ROM 01
+  IIgs: everything worked, loudness, quitting and restarting included. Not
+  run on a ROM 03, nor on a IIgs with a real Mockingboard (the card is used
+  if found; the author agreed). Later, by ear if wanted: other waves (a
+  triangle bass, noise for crumbles).
 - **Remaining game:** the yellow world is done (2026-12-12). Left: the
   author's purple_3 (in progress; chained after purple_2, handler
   `flipEvents` like puzzle_1: its switch (11,6) opens the medium blue
