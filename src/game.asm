@@ -1093,15 +1093,17 @@ DOC_VOLUME          = $40       ; 0-255
 DOC_POINTER         = $80       ; page of its wave
 DOC_CONTROL         = $A0       ; DOC_HALT, or 0 = loop the wave
 DOC_SIZE_RES        = $C0       ; wave size (0 = 256 bytes) << 3 | resolution
+DOC_INTERRUPT       = $E0       ; bit 7 = 0: one is waiting (reading clears it)
 DOC_ENABLE          = $E1       ; (oscillators - 1) * 2
-DOC_HALT            = 1
+DOC_HALT            = 1         ; (and no interrupts)
+DOC_ALL             = 32        ; oscillators
 
 GS_OSCILLATORS      = 8         ; on (3 used): fewer = a higher sample rate
 GS_RESOLUTION       = 3
 GS_FREQUENCY        = 747334
 GS_MIN_PERIOD       = 12        ; shorter ones don't fit 16 bits (never used)
-GS_WAVE_HIGH        = $C0       ; around $80; a 0 would stop the oscillator
-GS_WAVE_LOW         = $40
+GS_WAVE_HIGH        = $90       ; around $80: how loud everything is ($C0 / $40
+GS_WAVE_LOW         = $70       ;   was far too loud); a 0 would stop the oscillator
 
 gsFreqLo            := $0C00    ; free memory, a page each: by AY period
 gsFreqHi            := $0D00
@@ -1145,11 +1147,8 @@ wait:
     lda     SOUNDDATA           ; stale
     lda     SOUNDDATA
     sta     savedOscillators    ; (quit puts it back)
-    ldy     #DOC_ENABLE
     lda     #(GS_OSCILLATORS - 1) * 2
-    jsr     docWrite
-    ldx     #GS_OSCILLATORS - 1
-    jsr     gsHalt
+    jsr     gsEnable
 
     ldx     #2                  ; ours: loop the wave at volume 0
 oscillator:
@@ -1321,16 +1320,51 @@ volume:
 
 .endproc
 
-; Halt oscillators X..0. Clobbers A, X and Y
+; Halt all the oscillators and enable A of them (DOC_ENABLE value).
+; Oscillators that aren't enabled forget their registers in a second or
+; two, which then read as all ones: interrupts on, with one waiting. Enabled
+; like that they'd stop the IIgs with "Unclaimed Sound Interrupt", so halt
+; all 32 (which turns their interrupts off) before and after, and clear an
+; interrupt already latched, with interrupts masked. Clobbers A, X and Y
+.proc   gsEnable
+
+    php
+    sei
+    pha
+    jsr     gsHalt
+    pla
+    ldy     #DOC_ENABLE
+    jsr     docWrite
+    jsr     gsHalt
+    ldx     #DOC_ALL            ; at most one each
+clear:
+    lda     #GLU_REGISTERS
+    jsr     gsControl
+    lda     #DOC_INTERRUPT
+    sta     SOUNDADRL
+    lda     SOUNDDATA           ; stale
+    lda     SOUNDDATA
+    bmi     clean               ; bit 7 = 1: none waiting
+    dex
+    bne     clear
+clean:
+    plp
+    rts
+
+.endproc
+
+; Halt all 32 oscillators. Clobbers A, X and Y
 .proc   gsHalt
 
+    ldx     #DOC_ALL - 1
+loop:
     txa
     ora     #DOC_CONTROL
     tay
     lda     #DOC_HALT
     jsr     docWrite
     dex
-    bpl     gsHalt
+    bpl     loop
     rts
 
 .endproc
@@ -1340,11 +1374,7 @@ volume:
 
     lda     savedOscillators    ; (never 0 once read: bits 7, 6 and 0 are 1)
     beq     done
-    ldx     #GS_OSCILLATORS - 1
-    jsr     gsHalt
-    ldy     #DOC_ENABLE
-    lda     savedOscillators
-    jmp     docWrite            ; tail call
+    jmp     gsEnable            ; tail call
 done:
     rts
 

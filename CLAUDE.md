@@ -1225,11 +1225,24 @@ must write the chip through `mbWrite`, with the registers `gsWrite` handles.
 - Oscillators 0-2 = AY channels A-C, free running on one 256 byte square wave
   at 0 in sound RAM; 8 are enabled. `quit` halts them and puts the count back
   (`gsSoundQuit`). No interrupts.
+- `gsEnable` changes the oscillator count: oscillators that aren't enabled
+  forget their registers in a second or two (all ones: interrupt on and
+  waiting), so enabling them can stop the IIgs with "Unclaimed Sound
+  Interrupt" (theory, from MAME; the author got that error quitting Little
+  More Brickout on 2026-12-24). It halts all 32 before and after, and clears
+  `$E0`, with interrupts masked. The first version (440184e) didn't: in a
+  simulated DOC it interrupts at startup (count was 1) or quit (was 32).
 - Frequencies = `GS_FREQUENCY` / AY period, divided at startup (~0.27 s):
   `gsFreqLo/Hi` at `$0C00` / `$0D00` by period (so those pages are taken:
   the yellow boss's mask tables, see Open items, need another place), and the
   bass's `musicPeriodLo/Hi` entries in place (`musicConvert.py` keeps the bass
   and melody entries apart for this).
+- Loudness: `GS_WAVE_HIGH` / `_LOW` = `$90` / `$70`. The first, `$C0` / `$40`,
+  was very loud on the real IIgs even with the Control Panel volume low, but
+  not in Crossrunner. Theory: the DOC plays its oscillators in turn, so with
+  8 enabled each is heard longer than with the usual 32 (the author's games
+  with 15 sounded fine). `$90` / `$70` sounded right to the author on the real
+  IIgs, following the Control Panel's volume.
 - Volume: every `SOUNDCTL` write ORs in `$E100CA` (`SYSVOLUME`, the Control
   Panel's volume), as the ROM 01 firmware does everywhere. Don't read it from
   `$C03C`: MAME says those bits always read as 1. Wait for the busy bit before
@@ -1436,8 +1449,8 @@ enables:
   update.
 - **IIgs sound chip** (2026-12-24, in the code, for a v1.3; see Sound):
   the author played it in Crossrunner ROM 01 ("the music sounds great").
-  **No release until the author has tested it on the real IIgs** (balance,
-  fades: `gsVolume`, Control Panel volume, quiet after quit). Then the README (it says the music needs a
+  Tested by the author on the real ROM 01 IIgs (2026-12-24): everything
+  worked, loudness, quitting and restarting included. Left: the README (it says the music needs a
   Mockingboard) and the release. Later, by ear if wanted: other waves
   (a triangle bass, noise for crumbles).
 - **Remaining game:** the yellow world is done (2026-12-12). Left: the
