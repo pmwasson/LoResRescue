@@ -68,7 +68,7 @@ screenSiteCount .set 0
     jsr     initMachine
     jsr     detectJoystick
     jsr     checkMachine        ; II / II+: a warning, or quits (no joystick)
-    jsr     detectMockingboard  ; found: it plays all the sound
+    jsr     detectMockingboard  ; found (or a IIgs): it plays all the sound
 
     jsr     gameStart
 
@@ -868,7 +868,7 @@ MB_TRIES            = 8         ; timer readings that must all be right
 ; readings 8 cycles apart differ by 8. If found, set mbFound and mbPtr and
 ; set up both chips, silent. Call once at startup, after initMachine (a
 ; IIgs must be at 1MHz). A IIc has no slots; slot 3 is the 80 column
-; firmware
+; firmware. A IIgs without one uses its own sound chip (gsSoundInit)
 ;-----------------------------------------------------------------------------
 
 .proc   detectMockingboard
@@ -927,6 +927,10 @@ chip:
 next:
     dex
     bpl     slot
+    lda     machineType         ; none
+    cmp     #MACHINE_IIGS
+    bne     done
+    jmp     gsSoundInit         ; tail call
 done:
     rts
 
@@ -939,7 +943,8 @@ MB_SLOT_COUNT = * - mbSlots
 ;-----------------------------------------------------------------------------
 ; mbWrite
 ;
-; AY register X = A, on both chips (~120 cycles)
+; AY register X = A, on both chips (~120 cycles). Without a Mockingboard a
+; IIgs patches this into a jmp to gsWrite
 ; Clobbers A and Y
 ;-----------------------------------------------------------------------------
 
@@ -1063,7 +1068,298 @@ done:
 .endproc
 
 ;-----------------------------------------------------------------------------
-; Background music (Mockingboard only)
+; IIgs sound chip (Ensoniq 5503 DOC)
+;
+; A IIgs without a Mockingboard plays the same sound and music on its own
+; chip: gsSoundInit sets mbFound and puts a jmp to gsWrite over mbWrite, so
+; the code above and below thinks it is writing AY registers. Oscillators
+; 0-2 are tone channels A-C, each looping the same one cycle square wave
+; in the chip's own 64K, at the AY's frequency and volume. No interrupts.
+;
+; The DOC wants a frequency, not a period: GS_FREQUENCY / AY period, with
+; GS_OSCILLATORS on and GS_RESOLUTION:
+;   AY:  1020484 / 16 / period cycles per second
+;   DOC: 894886 / (GS_OSCILLATORS + 2) * frequency / 2^(17 + GS_RESOLUTION)
+; gsSoundInit works them out: for periods 0-255 in gsFreqLo/Hi, and for the
+; music's bass notes in place, in musicPeriodLo/Hi
+;-----------------------------------------------------------------------------
+
+GLU_REGISTERS       = $00       ; SOUNDCTL (| the volume)
+GLU_RAM             = $60       ; sound RAM, address auto-increment
+
+DOC_FREQ_LO         = $00       ; DOC registers, + oscillator number
+DOC_FREQ_HI         = $20
+DOC_VOLUME          = $40       ; 0-255
+DOC_POINTER         = $80       ; page of its wave
+DOC_CONTROL         = $A0       ; DOC_HALT, or 0 = loop the wave
+DOC_SIZE_RES        = $C0       ; wave size (0 = 256 bytes) << 3 | resolution
+DOC_ENABLE          = $E1       ; (oscillators - 1) * 2
+DOC_HALT            = 1
+
+GS_OSCILLATORS      = 8         ; on (3 used): fewer = a higher sample rate
+GS_RESOLUTION       = 3
+GS_FREQUENCY        = 747334
+GS_MIN_PERIOD       = 12        ; shorter ones don't fit 16 bits (never used)
+GS_WAVE_HIGH        = $C0       ; around $80; a 0 would stop the oscillator
+GS_WAVE_LOW         = $40
+
+gsFreqLo            := $0C00    ; free memory, a page each: by AY period
+gsFreqHi            := $0D00
+
+.assert ^GS_FREQUENCY < GS_MIN_PERIOD, error, "gsDivide: the quotient doesn't fit"
+
+; Set up the chip, silent, and take over mbWrite. Clobbers A, X, Y, the
+; tile and map pointers and temps
+.proc   gsSoundInit
+
+    lda     #$80
+    sta     mbFound
+    lda     #$4C                ; mbWrite: jmp gsWrite
+    sta     mbWrite
+    lda     #<gsWrite
+    sta     mbWrite+1
+    lda     #>gsWrite
+    sta     mbWrite+2
+
+    lda     #GLU_RAM            ; the wave, at 0 in sound RAM
+    jsr     gsControl
+    ldx     #0
+    stx     SOUNDADRL
+    stx     SOUNDADRH
+wave:
+    lda     #GS_WAVE_HIGH
+    cpx     #$80
+    bcc     wait
+    lda     #GS_WAVE_LOW
+wait:
+    bit     SOUNDCTL
+    bmi     wait
+    sta     SOUNDDATA
+    inx
+    bne     wave
+
+    lda     #GLU_REGISTERS
+    jsr     gsControl
+    lda     #DOC_ENABLE
+    sta     SOUNDADRL
+    lda     SOUNDDATA           ; stale
+    lda     SOUNDDATA
+    sta     savedOscillators    ; (quit puts it back)
+    ldy     #DOC_ENABLE
+    lda     #(GS_OSCILLATORS - 1) * 2
+    jsr     docWrite
+    ldx     #GS_OSCILLATORS - 1
+    jsr     gsHalt
+
+    ldx     #2                  ; ours: loop the wave at volume 0
+oscillator:
+    txa
+    ora     #DOC_POINTER
+    tay
+    lda     #0
+    jsr     docWrite
+    txa
+    ora     #DOC_SIZE_RES
+    tay
+    lda     #GS_RESOLUTION
+    jsr     docWrite
+    txa
+    ora     #DOC_VOLUME
+    tay
+    lda     #0
+    jsr     docWrite
+    txa
+    ora     #DOC_CONTROL
+    tay
+    lda     #0
+    jsr     docWrite
+    dex
+    bpl     oscillator
+
+    inx                         ; 0: frequencies by period
+period:
+    txa
+    cmp     #GS_MIN_PERIOD
+    bcs     :+
+    lda     #GS_MIN_PERIOD
+:
+    ldy     #0
+    jsr     gsDivide
+    sta     gsFreqHi,x
+    lda     mapPtr0
+    sta     gsFreqLo,x
+    inx
+    bne     period
+
+    ldx     #MUSIC_BASS_NOTES-1 ; and the bass notes' (X < 128)
+bass:
+    lda     musicPeriodLo+MUSIC_BASS_BASE,x
+    ldy     musicPeriodHi+MUSIC_BASS_BASE,x
+    jsr     gsDivide
+    sta     musicPeriodHi+MUSIC_BASS_BASE,x
+    lda     mapPtr0
+    sta     musicPeriodLo+MUSIC_BASS_BASE,x
+    dex
+    bpl     bass
+    rts
+
+.endproc
+
+; A (and mapPtr1) = high byte, mapPtr0 = low byte of GS_FREQUENCY / period
+; (A = its low byte, Y = its high byte). Clobbers Y; keeps X
+.proc   gsDivide
+
+    sta     tempZP
+    sty     temp2ZP
+    lda     #<GS_FREQUENCY      ; shifts out as the quotient shifts in
+    sta     mapPtr0
+    lda     #>GS_FREQUENCY
+    sta     mapPtr1
+    lda     #^GS_FREQUENCY      ; the remainder
+    sta     tilePtr0
+    lda     #0
+    sta     tilePtr1
+    ldy     #16
+loop:
+    asl     mapPtr0
+    rol     mapPtr1
+    rol     tilePtr0
+    rol     tilePtr1
+    lda     tilePtr0
+    sec
+    sbc     tempZP
+    pha
+    lda     tilePtr1
+    sbc     temp2ZP
+    bcc     less
+    sta     tilePtr1
+    pla
+    sta     tilePtr0
+    inc     mapPtr0
+    bcs     next                ; always
+less:
+    pla
+next:
+    dey
+    bne     loop
+    lda     mapPtr1
+    rts
+
+.endproc
+
+; mbWrite on a IIgs: AY register X = A, X one of AY_PERIOD_A/B_LO (A = the
+; period), AY_PERIOD_C_LO/HI (A = a byte of the DOC frequency, from
+; musicPeriodLo/Hi) or AY_VOLUME_* (~120 cycles for a period, ~80 for the
+; others). Clobbers A and Y
+.proc   gsWrite
+
+    cpx     #AY_VOLUME_A
+    bcs     volume
+    cpx     #AY_PERIOD_C_LO
+    bcs     bass
+    tay
+    lda     gsFreqHi,y
+    pha
+    lda     gsFreqLo,y
+    pha
+    txa
+    lsr                         ; AY_PERIOD_A_LO, B_LO -> oscillator 0, 1
+    tay                         ; (DOC_FREQ_LO = 0)
+    pla
+    jsr     docWrite
+    tya
+    ora     #DOC_FREQ_HI
+    tay
+    pla
+    jmp     docWrite            ; tail call
+
+bass:
+    ldy     #DOC_FREQ_LO+2
+    cpx     #AY_PERIOD_C_LO
+    beq     docWrite
+    ldy     #DOC_FREQ_HI+2
+    bne     docWrite            ; always
+
+volume:
+    tay
+    lda     gsVolume,y
+    pha
+    txa
+    clc
+    adc     #DOC_VOLUME - AY_VOLUME_A
+    tay
+    pla
+    ; fall through
+
+.endproc
+
+; DOC register Y = A. Clobbers A
+.proc   docWrite
+
+    pha
+    lda     #GLU_REGISTERS
+    jsr     gsControl
+    sty     SOUNDADRL
+    pla
+    sta     SOUNDDATA
+    rts
+
+.endproc
+
+; Wait until the chip is ready, then SOUNDCTL = A (GLU_*) with the Control
+; Panel's volume, like the firmware does. Clobbers A
+.proc   gsControl
+
+    bit     SOUNDCTL
+    bmi     gsControl
+    .pushcpu
+    .setcpu "65816"
+    ora     f:SYSVOLUME
+    .popcpu
+    sta     SOUNDCTL
+    rts
+
+.endproc
+
+; Halt oscillators X..0. Clobbers A, X and Y
+.proc   gsHalt
+
+    txa
+    ora     #DOC_CONTROL
+    tay
+    lda     #DOC_HALT
+    jsr     docWrite
+    dex
+    bpl     gsHalt
+    rts
+
+.endproc
+
+; quit: put the chip back, if gsSoundInit set it up
+.proc   gsSoundQuit
+
+    lda     savedOscillators    ; (never 0 once read: bits 7, 6 and 0 are 1)
+    beq     done
+    ldx     #GS_OSCILLATORS - 1
+    jsr     gsHalt
+    ldy     #DOC_ENABLE
+    lda     savedOscillators
+    jmp     docWrite            ; tail call
+done:
+    rts
+
+.endproc
+
+savedOscillators:   .byte   0   ; DOC_ENABLE at startup (0: not set up)
+
+; DOC volumes for the AY's 0-15 (3 dB a step). Nothing much is heard below
+; about 22 on the real chip
+gsVolume:
+    .byte   0, 4, 7, 10, 14, 18, 36, 41
+    .byte   48, 58, 71, 88, 113, 146, 192, 255
+
+;-----------------------------------------------------------------------------
+; Background music (Mockingboard or IIgs only)
 ;
 ; Two voices, the melody on tone channel A and the bass on C, looping. The
 ; songs come from music\themes.txt (musicConvert.py: music.asm has the
@@ -1517,7 +1813,7 @@ newKey:
     and     #<~$20
 upper:
     bit     mbFound             ; M: music off / on (without a Mockingboard
-    bpl     :+                  ;   it's just a key)
+    bpl     :+                  ;   or a IIgs it's just a key)
     cmp     #KEY_M
     bne     :+
     jmp     toggleMusic         ; tail call
@@ -9818,6 +10114,7 @@ play:
     lda         machineType     ; IIgs: put back what initMachine changed
     cmp         #MACHINE_IIGS   ;   (not set yet if checkMachine refused)
     bne         notGS
+    jsr         gsSoundQuit
     lda         savedSpeed      ; the speed it had (bit 7: fast)
     and         #%10000000
     sta         savedSpeed

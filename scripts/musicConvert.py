@@ -3,8 +3,9 @@
     python3 musicConvert.py themes.txt > music.asm
     python3 musicConvert.py themes.txt --wav OUTFOLDER [name ...]
 
-music.asm: MUSIC_* song numbers, musicPeriodLo/Hi (AY tone periods), one table
-per song setting, and a block per song (at most 256 bytes): the melody's bar
+music.asm: MUSIC_* song numbers, musicPeriodLo/Hi (AY tone periods: the bass's
+notes, which a IIgs turns into its own frequencies, then the melody's, low
+bytes only as their high bytes are 0), one table per song setting, and a block per song (at most 256 bytes): the melody's bar
 offsets, the bass's bar offsets, then the bars themselves (equal bars are
 stored once). A bar is note bytes until its steps are used up: steps - 1 in
 the top 3 bits, note in the low 5 (from MUSIC_MELODY_BASE / MUSIC_BASS_BASE;
@@ -108,20 +109,22 @@ def convert(songs):
             sys.exit('the %s covers more than %d semitones' % (v, TIE))
     if period(base['melody']) > 255:
         sys.exit('the melody goes below B3 (its period must fit a byte)')
-    low, high = min(base.values()), max(max(n) for n in notes.values())
+    count = {v: max(n) - base[v] + 1 for v, n in notes.items()}
     print('; Made by musicConvert.py from music/themes.txt: do not edit\n')
     for i, name in enumerate(songs):
         print('MUSIC_%-15s = %d' % (name.upper(), i))
     print('MUSIC_COUNT           = %d' % len(songs))
     print('MUSIC_TIE             = %d' % TIE)
-    print('MUSIC_MELODY_BASE     = %d' % (base['melody'] - low))
-    print('MUSIC_BASS_BASE       = %d\n' % (base['bass'] - low))
-    table = [period(n) for n in range(low, high + 1)]
-    for label, f in (('musicPeriodLo:', lambda p: p & 255), ('musicPeriodHi:', lambda p: p >> 8)):
+    print('MUSIC_MELODY_BASE     = %d' % count['bass'])
+    print('MUSIC_BASS_BASE       = 0')
+    print('MUSIC_BASS_NOTES      = %d\n' % count['bass'])
+    bass, melody = ([period(base[v] + i) for i in range(count[v])] for v in ('bass', 'melody'))
+    for label, table in (('musicPeriodLo:', [p & 255 for p in bass + melody]),
+                         ('musicPeriodHi:', [p >> 8 for p in bass])):
         print(label)
         for i in range(0, len(table), 12):
-            print('    .byte   ' + ', '.join('%3d' % f(p) for p in table[i:i + 12]))
-    total = 2 * len(table)
+            print('    .byte   ' + ', '.join('%3d' % p for p in table[i:i + 12]))
+    total = 2 * len(bass) + len(melody)
     for label, f in (('musicBars:', lambda s: len(s['melody']) // s['bar']), ('musicBarSteps:', lambda s: s['bar']),
                      ('musicStepFirst:', lambda s: s['step'][0]), ('musicStepLast:', lambda s: s['step'][1]),
                      ('musicFasterBars:', lambda s: s['step'][2]), ('musicEchoes:', lambda s: s['echo']),

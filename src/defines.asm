@@ -105,6 +105,11 @@ GCRESET 		:= $C070 	; Reset the game controllers.
 ; 2GS
 NEWVIDEO        := $C029 	; New Video: 129=SHR, 1=None, Bit 6=Linearize, Bit 5=BW
 CLOCKCTL        := $C034    ; b0-3=borderColor b5=stopBit b6=read b7=start
+SOUNDCTL        := $C03C    ; Sound GLU: b7=busy b6=sound RAM b5=auto-increment b3-0=volume
+SOUNDDATA       := $C03D    ; data (reads: read twice, the first is stale)
+SOUNDADRL       := $C03E    ; address low (or DOC register number)
+SOUNDADRH       := $C03F    ; address high (sound RAM only)
+SYSVOLUME       := $E100CA  ; Control Panel volume, 0-15 (what the firmware puts in SOUNDCTL)
 SHADOW          := $C035    ; Shadow register, bit 5=inhibit text page 2 (ROM 3)
 
 ; ROM routines

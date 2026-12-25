@@ -879,7 +879,7 @@ planned, so the player must not follow the friend out.
   most `$BF00`). `lineOffset` is page aligned, so the end moves in 256
   byte steps: 3,554 bytes really left for code and levels
   (`levelHandlerEnd` `$B01E` to `$BE00`; debug build). Below the binary,
-  `$0C00`–`$0FFF` and `$1F00`–`$1FFF` are free too (not loaded: garbage
+  `$0E00`–`$0FFF` and `$1F00`–`$1FFF` are free too, and `$0C00`–`$0DFF` except on a IIgs (its sound tables) (not loaded: garbage
   at startup; `$1D00`–`$1EFF` is the flip puzzles' byte list). 17,932
   bytes are packed levels (26, incl. 4 of credits; 2026-12-14); a playable level is
   470–1,000. If it ever runs out: aux memory (as in
@@ -1216,7 +1216,31 @@ simulated board (scratch copy of emu6502.py passing $C100-$C7FF to
 AppleWin with a Mockingboard C and with a Phasor (works the same: it starts
 in Mockingboard mode); not on a real board.
 
-**Background music** (2026-12-24; Mockingboard only: the speaker has too
+**IIgs sound chip** (2026-12-24; Ensoniq DOC, square waves only so far): a
+IIgs without a Mockingboard plays all of the Mockingboard's sound and music
+on it. `detectMockingboard` ends in `gsSoundInit`, which sets `mbFound` (so
+it means "a sound chip plays everything") and puts `jmp gsWrite` over
+`mbWrite`: nothing else in the sound or music code knows. Any new sound code
+must write the chip through `mbWrite`, with the registers `gsWrite` handles.
+- Oscillators 0-2 = AY channels A-C, free running on one 256 byte square wave
+  at 0 in sound RAM; 8 are enabled. `quit` halts them and puts the count back
+  (`gsSoundQuit`). No interrupts.
+- Frequencies = `GS_FREQUENCY` / AY period, divided at startup (~0.27 s):
+  `gsFreqLo/Hi` at `$0C00` / `$0D00` by period (so those pages are taken:
+  the yellow boss's mask tables, see Open items, need another place), and the
+  bass's `musicPeriodLo/Hi` entries in place (`musicConvert.py` keeps the bass
+  and melody entries apart for this).
+- Volume: every `SOUNDCTL` write ORs in `$E100CA` (`SYSVOLUME`, the Control
+  Panel's volume), as the ROM 01 firmware does everywhere. Don't read it from
+  `$C03C`: MAME says those bits always read as 1. Wait for the busy bit before
+  each access, no indexed addressing on `$C03D`.
+- `gsVolume`: the AY's 3 dB steps through the DOC's volume curve as measured by
+  MAME (hardly anything below ~22); steps 1-5 are tapered by hand.
+- Checked with a simulated DOC (scratch): every song within 1.5 cents and the
+  same volumes as the Mockingboard frame by frame, frame times a little lower.
+  Boots in Crossrunner ROM 01. 314 bytes.
+
+**Background music** (2026-12-24; Mockingboard or IIgs only: the speaker has too
 few cycles left a frame). Claude's loops, approved by the author as WAV
 previews, plus Grieg's Mountain King (public domain, checked against a
 score) for the yellow boss; Danse macabre was tried for purple, the author
@@ -1410,26 +1434,12 @@ enables:
   (Mockingboard C and Phasor); not on a real sound card. The author
   switched the lasermego page to the permanent links; its text is theirs to
   update.
-- **IIgs sound chip** (discussed 2026-12-24, not started; a possible v1.3,
-  only when the author asks): play the Mockingboard's sound and music on the
-  Ensoniq that every IIgs has. Plan (details from memory: check the
-  Ensoniq / Sound GLU documentation first):
-  - Same songs, `musicTick` and `mbEffect`; only the pitch and volume
-    writes (`mbWrite`) get a IIgs version, through the Sound GLU
-    (`$C03C`-`$C03F`), no interrupts. One oscillator each for melody, bass
-    and effects. Used on any IIgs unless a Mockingboard is found.
-  - Waveform: one 256 byte cycle made by code at startup in the chip's own
-    64K, shared by the three: a square wave (`$C0` / `$40` around `$80`; a
-    `$00` byte stops the oscillator). First match the Mockingboard, then try
-    others by ear (e.g. a triangle bass, noise for crumbles).
-  - Catches: the chip wants a frequency, the data has periods (a table
-    built at startup in free memory, e.g. `$0C00`); its volume scale
-    differs (a small table, so fades and echoes match); keep the Control
-    Panel's volume; silence it in `quit`; the IIgs effects move off the
-    speaker.
-  - Guess: 300-450 bytes of the ~2,450 free, frame time like the
-    Mockingboard's. The emulator scripts don't have this chip: test in
-    Crossrunner and on the author's ROM 01 IIgs.
+- **IIgs sound chip** (2026-12-24, in the code, for a v1.3; see Sound):
+  the author played it in Crossrunner ROM 01 ("the music sounds great").
+  **No release until the author has tested it on the real IIgs** (balance,
+  fades: `gsVolume`, Control Panel volume, quiet after quit). Then the README (it says the music needs a
+  Mockingboard) and the release. Later, by ear if wanted: other waves
+  (a triangle bass, noise for crumbles).
 - **Remaining game:** the yellow world is done (2026-12-12). Left: the
   author's purple_3 (in progress; chained after purple_2, handler
   `flipEvents` like puzzle_1: its switch (11,6) opens the medium blue
